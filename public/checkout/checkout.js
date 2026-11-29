@@ -10,7 +10,9 @@
   // details, so the URL itself shows no name or city parameters.
   var segments = window.location.pathname.split('/').filter(Boolean);
   var token = segments[0] === 'checkout' && segments.length > 1 ? segments[1] : '';
-  var tokenData = token ? PixCode.decodeToken(token) || {} : {};
+  var decoded = token ? PixCode.decodeToken(token) : null;
+  var tokenBroken = Boolean(token) && !decoded;
+  var tokenData = decoded || {};
 
   function param(name, fallback) {
     var value = params.get(name);
@@ -41,9 +43,18 @@
   $('amount').textContent = amountText;
   document.title = 'Pix · ' + amountText;
 
+  // A broken or truncated link must never fall back to a default receiver.
+  if (tokenBroken) {
+    document.title = 'Link inválido';
+    $('amount').hidden = true;
+    fail('Link inválido ou incompleto.');
+    return;
+  }
+
   function fail(message) {
     $('error').textContent = message;
     $('error').hidden = false;
+    $('qr').innerHTML = '';
     $('qr').hidden = true;
     $('copy').hidden = true;
   }
