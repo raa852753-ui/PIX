@@ -48,6 +48,45 @@
     $('copy').hidden = true;
   }
 
+  // Expiry is part of the link itself: once the timestamp passes, the QR Code
+  // is never rendered, so the link simply stops working.
+  var expiresAt = Number(param('expires', '0')) || 0;
+  var timer = null;
+
+  function stopCountdown() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  function expire() {
+    stopCountdown();
+    $('expires').hidden = true;
+    fail('Este link expirou.');
+  }
+
+  function clock(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    var mm = String(m).padStart(2, '0');
+    var ss = String(s).padStart(2, '0');
+    return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  function startCountdown() {
+    var label = $('expires');
+    var tick = function () {
+      var left = expiresAt - Date.now();
+      if (left <= 0) { expire(); return; }
+      label.textContent = 'Expira em ' + clock(left);
+      label.hidden = false;
+    };
+    tick();
+    if (expiresAt > Date.now()) timer = setInterval(tick, 1000);
+  }
+
+  if (expiresAt && Date.now() >= expiresAt) { expire(); return; }
+
   var problem = PixCode.validate(opts);
   if (problem) { fail(problem); return; }
 
@@ -63,6 +102,7 @@
   $('qr').hidden = false;
   $('copy').hidden = false;
   $('error').hidden = true;
+  if (expiresAt) startCountdown();
 
   $('copy').addEventListener('click', function () {
     var button = $('copy');

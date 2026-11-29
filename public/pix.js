@@ -115,8 +115,10 @@
   }
 
   // Each payment gets its own token (thanks to the random id), so two charges
-  // with identical details still produce different, shareable URLs.
+  // with identical details still produce different, shareable URLs. `e` is the
+  // expiry timestamp in ms (0 = never expires), checked on the payment page.
   function encodeToken(opts) {
+    var minutes = Number(opts.expires) || 0;
     return b64urlEncode(JSON.stringify({
       k: opts.key || '',
       n: opts.name || '',
@@ -124,7 +126,8 @@
       a: opts.amount || 0,
       d: opts.description || '',
       t: opts.txid || '',
-      i: uniqueId()
+      i: uniqueId(),
+      e: minutes > 0 ? Date.now() + minutes * 60000 : 0
     }));
   }
 
@@ -134,13 +137,15 @@
       var raw = JSON.parse(b64urlDecode(token));
       if (!raw || typeof raw !== 'object') return null;
       var amount = parseFloat(raw.a);
+      var expires = Number(raw.e);
       return {
         key: raw.k || '',
         name: raw.n || '',
         city: raw.c || '',
         amount: isNaN(amount) ? 0 : amount,
         description: raw.d || '',
-        txid: raw.t || ''
+        txid: raw.t || '',
+        expires: isNaN(expires) || expires <= 0 ? 0 : expires
       };
     } catch (e) {
       return null;

@@ -44,6 +44,10 @@
     letter-spacing: -1.2px; font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
+  .expires {
+    margin: 10px 0 0; font-size: 12.5px; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
   .qr {
     display: grid; place-items: center;
     margin: 26px auto 24px; padding: 14px;
@@ -76,6 +80,7 @@
 <main class="card">
   <p class="label">Valor</p>
   <p class="amount" id="amount">R$ 0,00</p>
+  <p class="expires" id="expires" hidden></p>
 
   <div id="error" class="error" hidden></div>
 

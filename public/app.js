@@ -6,13 +6,15 @@
 
   function readForm() {
     var amount = parseFloat($('amount').value);
+    var expires = parseInt($('expires').value, 10);
     return {
       key: $('key').value.trim(),
       name: $('name').value.trim(),
       city: $('city').value.trim(),
       description: $('description').value,
       txid: $('txid').value.trim(),
-      amount: isNaN(amount) ? 0 : amount
+      amount: isNaN(amount) ? 0 : amount,
+      expires: isNaN(expires) ? 0 : expires
     };
   }
 
@@ -75,7 +77,7 @@
     $('linkValue').select();
   });
 
-  ['key', 'name', 'city', 'amount', 'txid', 'description'].forEach(function (id) {
+  ['key', 'name', 'city', 'amount', 'txid', 'description', 'expires'].forEach(function (id) {
     $(id).addEventListener('input', resetResult);
   });
 

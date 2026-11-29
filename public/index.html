@@ -54,13 +54,13 @@
   }
   label { display: block; margin: 0 0 13px; font-size: 12.5px; color: var(--muted); }
   label span { display: block; margin-bottom: 6px; }
-  input {
+  input, select {
     width: 100%; padding: 11px 13px; border-radius: 10px;
     border: 1px solid var(--line); background: #0a1119; color: var(--text);
     font-size: 14px; outline: none; transition: border-color .15s, box-shadow .15s;
   }
   input::placeholder { color: #56657a; }
-  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,142,255,.18); }
+  input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,142,255,.18); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   button {
     font: inherit; cursor: pointer; border: 0; border-radius: 10px;
@@ -118,6 +118,15 @@
         </div>
         <label><span>Description — optional</span>
           <input id="description" name="description" value="Invoice #4" placeholder="Invoice #4"></label>
+        <label><span>Link valid for</span>
+          <select id="expires" name="expires">
+            <option value="5">5 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30" selected>30 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="1440">24 hours</option>
+            <option value="0">No expiry</option>
+          </select></label>
         <button class="submit" type="submit">Generate Pix</button>
       </form>
     </section>
@@ -132,7 +141,7 @@
           <button id="copy" class="secondary" type="button">Copy payment link</button>
           <a id="open" class="secondary" href="#" target="_blank" rel="noopener">Open payment page</a>
         </div>
-        <p class="hint">The payment page shows only the amount, the Pix QR Code and a copy button.</p>
+        <p class="hint">The payment page shows only the amount, the Pix QR Code and a copy button — and stops working after the validity time you picked.</p>
       </div>
     </section>
   </div>
