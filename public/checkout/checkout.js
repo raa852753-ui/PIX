@@ -1,5 +1,6 @@
-// Payment page. Two kinds of links are supported:
+// Payment page. Three kinds of links are supported:
 //   /checkout/pl_<hex>  -> server-side Pix charge, state read from /api/links/:id
+//   /checkout/?c=<b64>  -> Pix code made in another app, carried in the URL
 //   /checkout/<token>   -> legacy static link carried entirely in the URL
 (function () {
   'use strict';
@@ -42,7 +43,9 @@
     });
   }
 
-  if (/^pl_/.test(token)) {
+  if (params.get('c')) {
+    codeFlow(params.get('c'));
+  } else if (/^pl_/.test(token)) {
     serverFlow(token);
   } else {
     staticFlow();
@@ -164,6 +167,40 @@
 
     bindCopy(function () { return qrCode; });
     load();
+  }
+
+  // ------------------------------------------------ Pix code from another app
+
+  // There is no PSP behind this code, so the page only shows it: the payment
+  // lands in the other app's account and nothing here can confirm it.
+  function codeFlow(encoded) {
+    var parsed = PixCode.decodeCode(encoded);
+    if (!parsed) {
+      document.title = 'Link inválido';
+      $('amount').hidden = true;
+      $('error').textContent = 'Link inválido ou incompleto.';
+      $('error').hidden = false;
+      hideCode();
+      return;
+    }
+
+    var amountText = parsed.amount > 0 ? money.format(parsed.amount) : 'Valor livre';
+    $('amount').textContent = amountText;
+    document.title = 'Pix · ' + amountText;
+
+    try {
+      $('qr').innerHTML = PixCode.makeQR(parsed.code, 8);
+    } catch (err) {
+      $('error').textContent = 'Não foi possível exibir o código Pix.';
+      $('error').hidden = false;
+      hideCode();
+      return;
+    }
+
+    $('qr').hidden = false;
+    $('copy').hidden = false;
+    $('error').hidden = true;
+    bindCopy(function () { return parsed.code; });
   }
 
   // ------------------------------------------------ legacy static link

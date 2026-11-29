@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Any Pix QR → Link</title>
+<meta name="description" content="Paste a Pix code or upload a QR Code from any other app and get a clean, shareable payment link.">
+<meta name="theme-color" content="#0b0f16">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1117'/%3E%3Cpath d='M28 28h16v16H28zM56 28h16v16H56zM28 56h16v16H28zM56 56h16v16H56z' fill='%2332d583'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0f16;
+    --card: #141a23;
+    --card-2: #101720;
+    --line: #223040;
+    --text: #e8eef6;
+    --muted: #8d9cad;
+    --accent: #3b8eff;
+    --accent-2: #1f6feb;
+    --green: #33d689;
+    --red: #ff7b72;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; padding: 36px 18px 60px;
+    background:
+      radial-gradient(1000px 520px at 50% -12%, #16304f 0%, rgba(11,15,22,0) 62%),
+      var(--bg);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  [hidden] { display: none !important; }
+  header { text-align: center; margin-bottom: 26px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 12px; margin-bottom: 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(51,214,137,.08);
+    color: var(--green); font-size: 12px; letter-spacing: .3px;
+  }
+  .badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  h1 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 34px); letter-spacing: -.6px; }
+  header p { margin: 0 auto; max-width: 560px; color: var(--muted); font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; margin-top: 6px; }
+  @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } body { padding-top: 26px; } }
+  .card {
+    background: linear-gradient(180deg, var(--card), var(--card-2));
+    border: 1px solid var(--line); border-radius: 16px; padding: 22px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.38);
+  }
+  h2 {
+    margin: 0 0 18px; font-size: 12px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1.4px; color: var(--muted);
+  }
+  label { display: block; margin: 0 0 13px; font-size: 12.5px; color: var(--muted); }
+  label span { display: block; margin-bottom: 6px; }
+  textarea {
+    width: 100%; min-height: 108px; padding: 11px 13px; border-radius: 10px;
+    border: 1px solid var(--line); background: #0a1119; color: var(--text);
+    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+    resize: vertical; outline: none; transition: border-color .15s, box-shadow .15s;
+    word-break: break-all;
+  }
+  textarea::placeholder { color: #56657a; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,142,255,.18); }
+  button {
+    font: inherit; cursor: pointer; border: 0; border-radius: 10px;
+    color: #fff; background: linear-gradient(180deg, var(--accent), var(--accent-2));
+    padding: 12px 16px; font-weight: 600; transition: filter .15s, transform .06s;
+  }
+  button:hover { filter: brightness(1.09); }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .6; cursor: default; }
+  .submit { width: 100%; margin-top: 4px; font-size: 15px; }
+  .secondary {
+    background: #1d2634; color: var(--text); border: 1px solid var(--line);
+    font-weight: 500; font-size: 13px; padding: 9px 14px;
+  }
+  .error {
+    margin: 0 0 16px; padding: 10px 13px; border-radius: 10px; font-size: 13.5px;
+    background: rgba(255,123,114,.1); border: 1px solid rgba(255,123,114,.38); color: var(--red);
+  }
+  .ok {
+    margin: 0 0 16px; padding: 10px 13px; border-radius: 10px; font-size: 13.5px;
+    background: rgba(51,214,137,.09); border: 1px solid rgba(51,214,137,.32); color: var(--green);
+  }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 0; }
+  .sep {
+    display: flex; align-items: center; gap: 12px;
+    margin: 18px 0 16px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px;
+  }
+  .sep::before, .sep::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+  .drop {
+    display: grid; place-items: center; gap: 6px; width: 100%;
+    padding: 20px 16px; border-radius: 12px; cursor: pointer;
+    border: 1px dashed #2c3d51; background: #0a1119; color: var(--muted);
+    font-size: 13px; text-align: center; transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: #0c1520; }
+  .drop strong { color: var(--text); font-size: 13.5px; font-weight: 600; }
+  .drop input { display: none; }
+  .link {
+    width: 100%; margin-bottom: 12px; padding: 12px 13px; border-radius: 10px;
+    border: 1px solid rgba(51,214,137,.35); background: #0a1119; color: var(--green);
+    font: 12.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+    outline: none; text-overflow: ellipsis;
+  }
+  .link:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(51,214,137,.16); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .actions .secondary { text-decoration: none; display: inline-flex; align-items: center; }
+  footer { margin-top: 26px; text-align: center; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge"><i></i> Works with any Pix app</div>
+    <h1>Turn any Pix QR into a link</h1>
+    <p>Already have a Pix code from another app, bank or PSP? Paste it — or upload the QR Code image — and get one clean link to send your customer.</p>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>The Pix code</h2>
+      <form id="form" autocomplete="off">
+        <div id="error" class="error" hidden></div>
+        <label><span>Pix copy-and-paste code</span>
+          <textarea id="code" placeholder="00020126360014BR.GOV.BCB.PIX0114+5511999999999520400005303986540520.675802BR5913Fulano de Tal6009Sao Paulo62070503***6304ABCD"></textarea>
+        </label>
+
+        <div class="sep">or</div>
+
+        <label class="drop" id="drop">
+          <strong>Upload a QR Code image</strong>
+          <span id="dropText">PNG or JPG — the code is read from the picture</span>
+          <input id="file" type="file" accept="image/*">
+        </label>
+
+        <button id="submit" class="submit" type="submit" style="margin-top:16px">Generate link</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Link</h2>
+      <div id="ok" class="ok" hidden></div>
+      <p id="hint" class="hint">Nothing generated yet. Add a code on the left to create the link.</p>
+      <div id="result" hidden>
+        <input id="linkValue" class="link" type="text" readonly aria-label="Payment link">
+        <div class="actions">
+          <button id="copy" class="secondary" type="button">Copy link</button>
+          <a id="open" class="secondary" href="#" target="_blank" rel="noopener">Open payment page</a>
+        </div>
+        <p class="hint">The link shows the amount and the same QR Code, with a copy button. Because this charge belongs to another app, this page cannot see when it is paid, so it has no automatic paid/expired state.</p>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <a href="/">← Back to Mercado Pago payment links</a> · <a href="/offline/">Offline generator</a>
+  </footer>
+</div>
+
+<script src="/vendor/jsqr.js"></script>
+<script src="/pix.js"></script>
+<script src="/qr/app.js"></script>
+</body>
+</html>

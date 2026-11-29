@@ -131,6 +131,75 @@
     }));
   }
 
+  // ---------------------------------------------------------- BR Code input
+
+  function tlvMap(str) {
+    var out = {};
+    var i = 0;
+    while (i + 4 <= str.length) {
+      var tag = str.substr(i, 2);
+      var len = parseInt(str.substr(i + 2, 2), 10);
+      if (isNaN(len) || i + 4 + len > str.length) return null;
+      out[tag] = str.substr(i + 4, len);
+      i += 4 + len;
+    }
+    return i === str.length ? out : null;
+  }
+
+  function readCode(payload) {
+    if (payload.length < 24) return null;
+    if (payload.slice(-8, -4) !== '6304') return null;
+    if (crc16(payload.slice(0, -4)) !== payload.slice(-4).toUpperCase()) return null;
+
+    var map = tlvMap(payload);
+    if (!map || map['00'] !== '01') return null;
+
+    var account = map['26'] ? tlvMap(map['26']) : null;
+    if (!account || account['00'] !== 'BR.GOV.BCB.PIX' || !account['01']) return null;
+
+    var amount = parseFloat(map['54']);
+    return {
+      code: payload,
+      key: account['01'],
+      amount: isNaN(amount) || amount < 0 ? 0 : amount,
+      name: map['59'] || '',
+      city: map['60'] || ''
+    };
+  }
+
+  // Reads a Pix copy-and-paste code that was made somewhere else (another
+  // bank or PSP app) and returns its details, or null when it is not a valid
+  // BR Code. The CRC and the Pix account field are both checked, so a link
+  // built from it can never show a broken code. Spaces inside a receiver name
+  // are part of the payload, so only line breaks introduced by wrapping are
+  // tried away.
+  function parse(code) {
+    if (typeof code !== 'string') return null;
+    var raw = code.trim();
+    if (!raw) return null;
+
+    var candidates = [raw, raw.replace(/[\r\n\t]+/g, ''), raw.replace(/[\r\n\t]+/g, ' ')];
+    for (var i = 0; i < candidates.length; i++) {
+      var parsed = readCode(candidates[i]);
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
+  // Link token for an existing code: /checkout/qc_<base64url of the payload>.
+  function encodeCode(code) {
+    var parsed = parse(code);
+    return b64urlEncode(parsed ? parsed.code : String(code).trim());
+  }
+
+  function decodeCode(token) {
+    try {
+      return parse(b64urlDecode(token));
+    } catch (e) {
+      return null;
+    }
+  }
+
   function decodeToken(token) {
     if (!token) return null;
     try {
@@ -156,6 +225,9 @@
     validate: validate,
     build: build,
     makeQR: makeQR,
+    parse: parse,
+    encodeCode: encodeCode,
+    decodeCode: decodeCode,
     encodeToken: encodeToken,
     decodeToken: decodeToken
   };
