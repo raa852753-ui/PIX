@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/checkout/:token([^./]+)",
+      "destination": "/checkout/index.html"
+    }
+  ]
+}

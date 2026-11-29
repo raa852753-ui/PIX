@@ -1,0 +1,142 @@
+// Shared Pix payload logic (mirrors github.com/fonini/go-pix):
+// BR Code (EMV) TLV fields + CRC16-CCITT-FALSE.
+(function () {
+  'use strict';
+
+  var encoder = new TextEncoder();
+
+  function byteLen(str) { return encoder.encode(str).length; }
+  function pad2(n) { n = String(n); return n.length >= 2 ? n : '0' + n; }
+  function tlv(tag, value) { return pad2(tag) + pad2(byteLen(value)) + value; }
+
+  function serialize(map) {
+    var tags = Object.keys(map).sort(function (a, b) { return Number(a) - Number(b); });
+    var out = '';
+    for (var i = 0; i < tags.length; i++) {
+      var tag = tags[i];
+      var value = map[tag];
+      out += tlv(tag, value && typeof value === 'object' ? serialize(value) : String(value));
+    }
+    return out;
+  }
+
+  function crc16(str) {
+    var bytes = encoder.encode(str);
+    var crc = 0xffff;
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i] << 8;
+      for (var bit = 0; bit < 8; bit++) {
+        crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+        crc &= 0xffff;
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+  }
+
+  function runeLen(str) { return Array.from(str).length; }
+
+  function validate(opts) {
+    if (!opts.key) return 'The Pix key is required.';
+    if (!opts.name) return 'The receiver name is required.';
+    if (!opts.city) return 'The city is required.';
+    if (runeLen(opts.name) > 25) return 'The name must be at most 25 characters long.';
+    if (runeLen(opts.city) > 15) return 'The city must be at most 15 characters long.';
+    if (opts.txid) {
+      if (runeLen(opts.txid) > 25) return 'The transaction ID must be at most 25 characters long.';
+      if (!/^[A-Za-z0-9]+$/.test(opts.txid)) return 'The transaction ID must be letters and numbers only.';
+    }
+    return null;
+  }
+
+  function build(opts) {
+    var data = {
+      '00': '01',
+      '26': { '00': 'BR.GOV.BCB.PIX', '01': opts.key, '02': opts.description || '' },
+      '52': '0000',
+      '53': '986',
+      '58': 'BR',
+      '59': opts.name,
+      '60': opts.city,
+      '62': {
+        '05': opts.txid || '***',
+        '50': { '00': 'BR.GOV.BCB.BRCODE', '01': '1.0.0' }
+      }
+    };
+
+    if (opts.amount !== 0 && opts.amount != null) {
+      data['54'] = Number(opts.amount).toFixed(2);
+    }
+
+    var payload = serialize(data) + '6304';
+    return payload + crc16(payload);
+  }
+
+  function makeQR(payload, cellSize) {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    var qr = qrcode(0, 'M');
+    qr.addData(payload, 'Byte');
+    qr.make();
+    return qr.createSvgTag({
+      cellSize: cellSize || 6,
+      margin: 2,
+      scalable: true,
+      alt: 'Pix QR Code'
+    });
+  }
+
+  // Opaque checkout token: URL-safe base64 of the charge details, so a
+  // payment link looks like /checkout/xxxxxxxx and carries no readable params.
+  function b64urlEncode(text) {
+    var bytes = encoder.encode(text);
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function b64urlDecode(token) {
+    var base = String(token).replace(/-/g, '+').replace(/_/g, '/');
+    while (base.length % 4) base += '=';
+    var binary = atob(base);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function encodeToken(opts) {
+    return b64urlEncode(JSON.stringify({
+      k: opts.key || '',
+      n: opts.name || '',
+      c: opts.city || '',
+      a: opts.amount || 0,
+      d: opts.description || '',
+      t: opts.txid || ''
+    }));
+  }
+
+  function decodeToken(token) {
+    if (!token) return null;
+    try {
+      var raw = JSON.parse(b64urlDecode(token));
+      if (!raw || typeof raw !== 'object') return null;
+      var amount = parseFloat(raw.a);
+      return {
+        key: raw.k || '',
+        name: raw.n || '',
+        city: raw.c || '',
+        amount: isNaN(amount) ? 0 : amount,
+        description: raw.d || '',
+        txid: raw.t || ''
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  window.PixCode = {
+    validate: validate,
+    build: build,
+    makeQR: makeQR,
+    encodeToken: encodeToken,
+    decodeToken: decodeToken
+  };
+})();
