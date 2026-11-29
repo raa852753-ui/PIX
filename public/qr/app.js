@@ -63,6 +63,41 @@
 
   // ------------------------------------------------- reading a QR image
 
+  // The decoder is about 130 KB and most people only paste a code, so it is
+  // fetched the first time an image is used and reused from cache afterwards.
+  var decoder = null;
+  function loadDecoder() {
+    if (window.jsQR) return Promise.resolve(true);
+    if (decoder) return decoder;
+    decoder = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = '/vendor/jsqr.min.js';
+      script.async = true;
+      script.onload = function () {
+        if (window.jsQR) { resolve(true); return; }
+        decoder = null;
+        reject(new Error('missing'));
+      };
+      script.onerror = function () {
+        decoder = null;
+        reject(new Error('network'));
+      };
+      document.head.appendChild(script);
+    });
+    return decoder;
+  }
+
+  function readImageFile(file) {
+    $('dropText').textContent = 'Reading the QR Code…';
+    reset();
+    loadDecoder().then(function () {
+      decodeImage(file);
+    }, function () {
+      $('dropText').textContent = 'PNG or JPG — the code is read from the picture';
+      showError('Could not load the QR Code reader. Check your connection and try again.');
+    });
+  }
+
   function decodeImage(file) {
     var url = URL.createObjectURL(file);
     var image = new Image();
@@ -127,9 +162,7 @@
   $('file').addEventListener('change', function () {
     var file = this.files && this.files[0];
     if (!file) return;
-    $('dropText').textContent = 'Reading the QR Code…';
-    reset();
-    decodeImage(file);
+    readImageFile(file);
     this.value = '';
   });
 
@@ -149,9 +182,7 @@
   drop.addEventListener('drop', function (event) {
     var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
     if (!file) return;
-    $('dropText').textContent = 'Reading the QR Code…';
-    reset();
-    decodeImage(file);
+    readImageFile(file);
   });
 
   $('copy').addEventListener('click', function () {
