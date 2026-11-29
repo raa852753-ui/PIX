@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pix Generator — copy-and-paste code &amp; QR</title>
-<meta name="description" content="Generate a Brazilian Pix copy-and-paste code and its QR Code straight in your browser.">
+<title>Pix Payment Links</title>
+<meta name="description" content="Create a Brazilian Pix payment link that closes itself as soon as the payment is confirmed.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230d1117'/%3E%3Cpath d='M28 28h16v16H28zM56 28h16v16H56zM28 56h16v16H28zM56 56h16v16H56z' fill='%2332d583'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -40,7 +40,7 @@
   }
   .badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
   h1 { margin: 0 0 8px; font-size: clamp(26px, 5vw, 34px); letter-spacing: -.6px; }
-  header p { margin: 0 auto; max-width: 520px; color: var(--muted); font-size: 14px; }
+  header p { margin: 0 auto; max-width: 540px; color: var(--muted); font-size: 14px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; margin-top: 6px; }
   @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } body { padding-top: 26px; } }
   .card {
@@ -69,6 +69,7 @@
   }
   button:hover { filter: brightness(1.09); }
   button:active { transform: translateY(1px); }
+  button:disabled { opacity: .6; cursor: default; }
   .submit { width: 100%; margin-top: 4px; font-size: 15px; }
   .secondary {
     background: #1d2634; color: var(--text); border: 1px solid var(--line);
@@ -95,61 +96,55 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="badge"><i></i> Works offline in your browser</div>
-    <h1>Pix Generator</h1>
-    <p>Fill in the receiver details and get a unique payment link that opens a clean Pix QR Code page.</p>
+    <div class="badge"><i></i> Confirmed by Pix webhook</div>
+    <h1>Pix Payment Links</h1>
+    <p>Create a payment link for your customer. As soon as the Pix is paid, the link closes itself and shows the payment as confirmed.</p>
   </header>
 
   <div class="grid">
     <section class="card">
-      <h2>Receiver details</h2>
+      <h2>Payment details</h2>
       <form id="form" autocomplete="off">
-        <label><span>Pix key — CPF/CNPJ, email, phone or random key</span>
-          <input id="key" name="key" value="jonnasfonini@gmail.com" placeholder="jonnasfonini@gmail.com" required></label>
-        <label><span>Receiver name (max 25)</span>
-          <input id="name" name="name" value="Jonnas Fonini" placeholder="Jonnas Fonini" required></label>
-        <label><span>City (max 15)</span>
-          <input id="city" name="city" value="Marau" placeholder="Marau" required></label>
+        <label><span>Amount in BRL</span>
+          <input id="amount" name="amount" type="number" step="0.01" min="0.01" value="20.67" placeholder="20.67" required></label>
+        <label><span>Description — optional, never shown on the payment page</span>
+          <input id="description" name="description" value="Invoice #4" placeholder="Invoice #4" maxlength="90"></label>
         <div class="row">
-          <label><span>Amount in BRL — optional</span>
-            <input id="amount" name="amount" type="number" step="0.01" min="0" value="20.67" placeholder="20.67"></label>
-          <label><span>Transaction ID — optional</span>
-            <input id="txid" name="txid" value="ORDER123" placeholder="ORDER123" maxlength="25"></label>
+          <label><span>Link valid for</span>
+            <select id="expires" name="expires">
+              <option value="30" selected>30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="360">6 hours</option>
+              <option value="1440">24 hours</option>
+              <option value="4320">3 days</option>
+            </select></label>
+          <label><span>Buyer email — required by Mercado Pago</span>
+            <input id="email" name="email" type="email" placeholder="cliente@exemplo.com"></label>
         </div>
-        <label><span>Description — optional</span>
-          <input id="description" name="description" value="Invoice #4" placeholder="Invoice #4"></label>
-        <label><span>Link valid for</span>
-          <select id="expires" name="expires">
-            <option value="5">5 minutes</option>
-            <option value="15">15 minutes</option>
-            <option value="30" selected>30 minutes</option>
-            <option value="60">1 hour</option>
-            <option value="1440">24 hours</option>
-            <option value="0">No expiry</option>
-          </select></label>
-        <button class="submit" type="submit">Generate Pix</button>
+        <button id="submit" class="submit" type="submit">Generate Pix link</button>
       </form>
     </section>
 
     <section class="card">
       <h2>Payment link</h2>
       <div id="error" class="error" hidden></div>
-      <p id="hint" class="hint">Fill the form and press Generate Pix to create a unique payment link.</p>
+      <p id="hint" class="hint">Fill the form and press Generate Pix link to create a payment request on Mercado Pago.</p>
       <div id="result" hidden>
         <input id="linkValue" class="link" type="text" readonly aria-label="Payment link">
         <div class="actions">
           <button id="copy" class="secondary" type="button">Copy payment link</button>
           <a id="open" class="secondary" href="#" target="_blank" rel="noopener">Open payment page</a>
         </div>
-        <p class="hint">The payment page shows only the amount, the Pix QR Code and a copy button — and stops working after the validity time you picked.</p>
+        <p class="hint">The payment page shows only the amount, the Pix QR Code and a copy button. Once the Pix is paid it shows “Pagamento confirmado” and the link stops working.</p>
       </div>
     </section>
   </div>
 
-  <footer>Payload follows the BR Code (EMV) spec used by Pix · same output as <a href="https://github.com/fonini/go-pix">fonini/go-pix</a></footer>
+  <footer>
+    Need a plain copy-and-paste Pix code for your own key? Use the <a href="/offline/">offline generator</a>.
+  </footer>
 </div>
 
-<script src="pix.js"></script>
-<script src="app.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

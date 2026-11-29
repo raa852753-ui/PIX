@@ -1,15 +1,466 @@
-// Minimal Worker for the static Pix Generator site: serve the uploaded assets.
-// Payment links use an opaque path (/checkout/<token>), so those requests are
-// served the checkout page and the token is read client-side from the URL.
-const CHECKOUT_TOKEN = /^\/checkout\/[^/.]+$/;
+// Cloudflare Worker for the Pix payment-links site.
+//
+// Static pages come from env.ASSETS; the API below creates a Pix charge on the
+// PSP (Mercado Pago), stores it in D1, and closes the link as soon as the PSP
+// webhook reports the payment as approved. Payment links look like
+// /checkout/pl_xxxxxxxxxxxxxxxxxxxxxxxx and are rendered by the static page,
+// which reads its state from GET /api/links/:id.
+
+const LINK_ID = /^pl_[a-f0-9]{24}$/;
+const CHECKOUT_PATH = /^\/checkout\/([^/.]{1,200})\/?$/;
+
+// Mercado Pago accepts date_of_expiration between 30 minutes and 30 days.
+const ALLOWED_MINUTES = [30, 60, 360, 1440, 4320];
+const DEFAULT_MINUTES = 30;
+const MAX_AMOUNT = 100000;
+const SYNC_INTERVAL_MS = 4000;
+
+const MP_API = 'https://api.mercadopago.com';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (CHECKOUT_TOKEN.test(url.pathname)) {
-      const page = new URL('/checkout/', url.origin);
-      return env.ASSETS.fetch(new Request(page.toString(), request));
+    try {
+      if (url.pathname.startsWith('/api/')) return await handleApi(request, env, url);
+      const checkout = url.pathname.match(CHECKOUT_PATH);
+      if (checkout) {
+        const page = new URL('/checkout/', url.origin);
+        return env.ASSETS.fetch(new Request(page.toString(), request));
+      }
+      return env.ASSETS.fetch(request);
+    } catch (err) {
+      console.error('worker error:', (err && err.stack) || String(err));
+      return json({ error: 'internal_error' }, 500);
     }
-    return env.ASSETS.fetch(request);
   }
 };
+
+// ---------------------------------------------------------------- helpers
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
+  });
+}
+
+function randomHex(bytes) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function pspMode(env) {
+  if (env.MOCK_PSP === '1') return 'mock';
+  return env.MP_ACCESS_TOKEN ? 'mercadopago' : 'unconfigured';
+}
+
+function appOrigin(env, url) {
+  const configured = env.APP_ORIGIN;
+  if (configured && /^https?:\/\//.test(configured)) return configured.replace(/\/+$/, '');
+  return url.origin;
+}
+
+function sameOrigin(request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true; // same-origin fetches may omit it; browsers send it cross-site
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch (err) {
+    return false;
+  }
+}
+
+// Mercado Pago expects an ISO 8601 timestamp with the Brazilian offset.
+function brISO(ms) {
+  const d = new Date(ms - 3 * 3600 * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return (
+    d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) +
+    'T' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) +
+    '.000-03:00'
+  );
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// ---------------------------------------------------------------- storage
+
+let schemaReady = false;
+
+async function ensureSchema(env) {
+  if (!env.DB) throw new Error('D1 binding DB is not configured');
+  if (schemaReady) return;
+  await env.DB.batch([
+    env.DB.prepare(
+      'CREATE TABLE IF NOT EXISTS payment_links (' +
+        'id TEXT PRIMARY KEY, ' +
+        'amount_cents INTEGER NOT NULL, ' +
+        'description TEXT NOT NULL DEFAULT \'\', ' +
+        'payer_email TEXT NOT NULL DEFAULT \'\', ' +
+        'status TEXT NOT NULL DEFAULT \'pending\', ' +
+        'created_at INTEGER NOT NULL, ' +
+        'expires_at INTEGER NOT NULL, ' +
+        'paid_at INTEGER, ' +
+        'provider TEXT NOT NULL DEFAULT \'\', ' +
+        'provider_payment_id TEXT, ' +
+        'provider_status TEXT, ' +
+        'qr_code TEXT, ' +
+        'qr_code_base64 TEXT, ' +
+        'ticket_url TEXT, ' +
+        'last_synced_at INTEGER NOT NULL DEFAULT 0)'
+    ),
+    env.DB.prepare(
+      'CREATE INDEX IF NOT EXISTS idx_payment_links_provider ON payment_links (provider_payment_id)'
+    )
+  ]);
+  schemaReady = true;
+}
+
+// ---------------------------------------------------------------- API
+
+async function handleApi(request, env, url) {
+  const path = url.pathname;
+
+  if (path === '/api/health') {
+    return json({ ok: true, psp: pspMode(env), db: Boolean(env.DB) });
+  }
+
+  if (path === '/api/links' && request.method === 'POST') {
+    return createLink(request, env, url);
+  }
+
+  const linkMatch = path.match(/^\/api\/links\/([^/]+)$/);
+  if (linkMatch && request.method === 'GET') {
+    return getLink(env, linkMatch[1]);
+  }
+
+  if (path === '/api/webhooks/mercadopago' && request.method === 'POST') {
+    return mercadopagoWebhook(request, env, url);
+  }
+
+  // Local tests only: pretend the buyer paid, without a PSP round-trip.
+  const testPay = path.match(/^\/api\/_test\/pay\/([^/]+)$/);
+  if (testPay && request.method === 'POST') {
+    if (pspMode(env) !== 'mock') return json({ error: 'not_found' }, 404);
+    await ensureSchema(env);
+    const row = await env.DB.prepare('SELECT id FROM payment_links WHERE id = ?').bind(testPay[1]).first();
+    if (!row) return json({ error: 'not_found' }, 404);
+    await markPaid(env, { externalReference: row.id, providerStatus: 'approved' });
+    return json({ ok: true });
+  }
+
+  return json({ error: 'not_found' }, 404);
+}
+
+async function createLink(request, env, url) {
+  const mode = pspMode(env);
+  if (mode === 'unconfigured') return json({ error: 'psp_not_configured' }, 503);
+  if (!sameOrigin(request)) return json({ error: 'forbidden_origin' }, 403);
+
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > 4096) return json({ error: 'payload_too_large' }, 413);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (err) {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  const amount = Number(body && body.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
+    return json({ error: 'invalid_amount' }, 400);
+  }
+  const amountCents = Math.round(amount * 100);
+
+  let minutes = Number(body.minutes);
+  if (!ALLOWED_MINUTES.includes(minutes)) minutes = DEFAULT_MINUTES;
+
+  const description = String(body.description || '').trim().slice(0, 90) || 'Pagamento Pix';
+
+  let email = String(body.payerEmail || '').trim().slice(0, 120);
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'invalid_email' }, 400);
+  if (!email) email = env.DEFAULT_PAYER_EMAIL || 'cliente@exemplo.com';
+
+  await ensureSchema(env);
+
+  const id = 'pl_' + randomHex(12);
+  const now = Date.now();
+  const expiresAt = now + minutes * 60000;
+
+  await env.DB.prepare(
+    'INSERT INTO payment_links (id, amount_cents, description, payer_email, status, created_at, expires_at) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, amountCents, description, email, 'pending', now, expiresAt).run();
+
+  let payment;
+  try {
+    payment = await createPixPayment(env, {
+      id,
+      amountCents,
+      description,
+      email,
+      expiresAt,
+      origin: appOrigin(env, url)
+    });
+  } catch (err) {
+    console.error('pix create failed:', (err && err.message) || String(err));
+    await env.DB.prepare('DELETE FROM payment_links WHERE id = ?').bind(id).run();
+    return json({ error: 'psp_error', message: String((err && err.message) || err) }, 502);
+  }
+
+  if (payment.status === 'approved') {
+    await markPaid(env, {
+      providerPaymentId: payment.paymentId,
+      providerStatus: payment.status,
+      externalReference: id
+    });
+  } else {
+    await env.DB.prepare(
+      'UPDATE payment_links SET provider = ?, provider_payment_id = ?, provider_status = ?, ' +
+      'qr_code = ?, qr_code_base64 = ?, ticket_url = ?, last_synced_at = ? WHERE id = ?'
+    ).bind(
+      payment.provider,
+      payment.paymentId,
+      payment.status,
+      payment.qrCode,
+      payment.qrCodeBase64,
+      payment.ticketUrl,
+      Date.now(),
+      id
+    ).run();
+  }
+
+  return json(
+    {
+      id,
+      url: appOrigin(env, url) + '/checkout/' + id,
+      amount: amountCents / 100,
+      expiresAt,
+      status: payment.status === 'approved' ? 'paid' : 'pending'
+    },
+    201
+  );
+}
+
+async function getLink(env, id) {
+  if (!LINK_ID.test(id)) return json({ error: 'invalid_link' }, 400);
+  await ensureSchema(env);
+
+  let row = await env.DB.prepare('SELECT * FROM payment_links WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'not_found' }, 404);
+
+  if (row.status === 'pending' && Date.now() >= row.expires_at) {
+    await env.DB.prepare("UPDATE payment_links SET status = 'expired' WHERE id = ? AND status = 'pending'").bind(id).run();
+    row.status = 'expired';
+  } else if (row.status === 'pending' && pspMode(env) === 'mercadopago' && row.provider_payment_id) {
+    if (Date.now() - (row.last_synced_at || 0) > SYNC_INTERVAL_MS) {
+      try {
+        const payment = await getPixPayment(env, row.provider_payment_id);
+        row.last_synced_at = Date.now();
+        if (payment.status === 'approved') {
+          await markPaid(env, {
+            providerPaymentId: row.provider_payment_id,
+            providerStatus: payment.status,
+            externalReference: row.id
+          });
+          row.status = 'paid';
+          row.paid_at = row.paid_at || Date.now();
+        } else if (['cancelled', 'rejected', 'refunded', 'charged_back'].includes(payment.status)) {
+          await env.DB.prepare("UPDATE payment_links SET status = 'cancelled', provider_status = ? WHERE id = ? AND status = 'pending'")
+            .bind(payment.status, id).run();
+          row.status = 'cancelled';
+          row.provider_status = payment.status;
+        } else {
+          await env.DB.prepare('UPDATE payment_links SET last_synced_at = ? WHERE id = ?').bind(Date.now(), id).run();
+        }
+      } catch (err) {
+        console.error('pix sync failed:', (err && err.message) || String(err));
+      }
+    }
+  }
+
+  return json({
+    id: row.id,
+    status: row.status,
+    amount: row.amount_cents / 100,
+    expiresAt: row.expires_at,
+    paidAt: row.paid_at || null,
+    qrCode: row.status === 'pending' ? row.qr_code : null
+  });
+}
+
+async function markPaid(env, { providerPaymentId, providerStatus, externalReference }) {
+  const now = Date.now();
+
+  if (providerPaymentId) {
+    const res = await env.DB.prepare(
+      "UPDATE payment_links SET status = 'paid', paid_at = ?, provider_status = ? " +
+      "WHERE provider_payment_id = ? AND status = 'pending'"
+    ).bind(now, providerStatus || 'approved', String(providerPaymentId)).run();
+    if (res.meta && res.meta.changes) return;
+  }
+
+  if (externalReference && LINK_ID.test(externalReference)) {
+    await env.DB.prepare(
+      "UPDATE payment_links SET status = 'paid', paid_at = ?, provider_status = ?, " +
+      "provider_payment_id = COALESCE(provider_payment_id, ?) WHERE id = ? AND status = 'pending'"
+    ).bind(now, providerStatus || 'approved', providerPaymentId ? String(providerPaymentId) : null, externalReference).run();
+  }
+}
+
+// ---------------------------------------------------------------- Mercado Pago
+
+async function createPixPayment(env, link) {
+  if (pspMode(env) === 'mock') {
+    return {
+      provider: 'mock',
+      paymentId: 'mock_' + randomHex(8),
+      status: 'pending',
+      qrCode: '00020126580014BR.GOV.BCB.PIX0136mock-' + link.id + '5204000053039865802BR5913PIX MOCK6008BRASIL62070503***6304ABCD',
+      qrCodeBase64: '',
+      ticketUrl: ''
+    };
+  }
+
+  const res = await fetch(MP_API + '/v1/payments', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + env.MP_ACCESS_TOKEN,
+      'content-type': 'application/json',
+      'x-idempotency-key': link.id
+    },
+    body: JSON.stringify({
+      transaction_amount: link.amountCents / 100,
+      description: link.description,
+      payment_method_id: 'pix',
+      external_reference: link.id,
+      notification_url: link.origin + '/api/webhooks/mercadopago',
+      date_of_expiration: brISO(link.expiresAt),
+      payer: { email: link.email }
+    })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const cause = data && data.cause && data.cause[0] && data.cause[0].description;
+    throw new Error(cause || (data && data.message) || 'Mercado Pago HTTP ' + res.status);
+  }
+
+  const transaction = (data.point_of_interaction && data.point_of_interaction.transaction_data) || {};
+  if (!transaction.qr_code) throw new Error('Mercado Pago returned no Pix code');
+
+  return {
+    provider: 'mercadopago',
+    paymentId: String(data.id),
+    status: data.status || 'pending',
+    qrCode: transaction.qr_code,
+    qrCodeBase64: transaction.qr_code_base64 || '',
+    ticketUrl: transaction.ticket_url || ''
+  };
+}
+
+async function getPixPayment(env, paymentId) {
+  if (pspMode(env) === 'mock') return { id: paymentId, status: 'pending' };
+
+  const res = await fetch(MP_API + '/v1/payments/' + encodeURIComponent(paymentId), {
+    headers: { authorization: 'Bearer ' + env.MP_ACCESS_TOKEN }
+  });
+  if (!res.ok) throw new Error('Mercado Pago HTTP ' + res.status);
+  return res.json();
+}
+
+async function mercadopagoWebhook(request, env, url) {
+  const mode = pspMode(env);
+  if (!env.DB) return json({ error: 'not_configured' }, 503);
+
+  const raw = await request.text();
+  if (raw.length > 65536) return json({ error: 'payload_too_large' }, 413);
+
+  let body = {};
+  try {
+    body = raw ? JSON.parse(raw) : {};
+  } catch (err) {
+    body = {};
+  }
+
+  const type = body.type || body.topic || url.searchParams.get('type') || '';
+  const dataId = url.searchParams.get('data.id') ||
+    (body.data && body.data.id != null ? String(body.data.id) : '');
+
+  if (env.MP_WEBHOOK_SECRET) {
+    const valid = await verifyWebhookSignature(request, env.MP_WEBHOOK_SECRET, dataId);
+    if (!valid) return json({ error: 'invalid_signature' }, 401);
+  } else if (mode !== 'mock') {
+    return json({ error: 'webhook_secret_missing' }, 503);
+  }
+
+  if (type && type !== 'payment') return json({ ok: true, ignored: type });
+  if (!dataId) return json({ ok: true, ignored: 'no_payment_id' });
+
+  await ensureSchema(env);
+
+  if (mode === 'mock') {
+    await markPaid(env, {
+      providerPaymentId: dataId,
+      providerStatus: body.status || 'approved',
+      externalReference: body.external_reference
+    });
+    return json({ ok: true });
+  }
+
+  let payment;
+  try {
+    payment = await getPixPayment(env, dataId);
+  } catch (err) {
+    console.error('webhook lookup failed:', (err && err.message) || String(err));
+    return json({ error: 'psp_lookup_failed' }, 502);
+  }
+
+  if (payment.status === 'approved') {
+    await markPaid(env, {
+      providerPaymentId: dataId,
+      providerStatus: payment.status,
+      externalReference: payment.external_reference
+    });
+  }
+
+  return json({ ok: true });
+}
+
+// x-signature: ts=<epoch>,v1=<hex>; manifest: id:<data.id>;request-id:<x-request-id>;ts:<ts>;
+async function verifyWebhookSignature(request, secret, dataId) {
+  if (!dataId) return false;
+
+  const signature = request.headers.get('x-signature') || '';
+  const requestId = request.headers.get('x-request-id') || '';
+
+  const parts = {};
+  signature.split(',').forEach((piece) => {
+    const index = piece.indexOf('=');
+    if (index > 0) parts[piece.slice(0, index).trim()] = piece.slice(index + 1).trim();
+  });
+  if (!parts.ts || !parts.v1) return false;
+
+  let manifest = 'id:' + String(dataId).toLowerCase() + ';';
+  if (requestId) manifest += 'request-id:' + requestId + ';';
+  manifest += 'ts:' + parts.ts + ';';
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(manifest));
+  const expected = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  return constantTimeEqual(expected, parts.v1.toLowerCase());
+}
