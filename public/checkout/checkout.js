@@ -1,4 +1,5 @@
-// Checkout page: reads the payment details from the URL and renders the Pix QR.
+// Payment page: reads the charge from the URL and shows only the amount,
+// the Pix QR Code and the copy button.
 (function () {
   'use strict';
 
@@ -21,42 +22,47 @@
     return fallback;
   }
 
-  var amountRaw = parseFloat(param('amount', '20.67'));
+  var amountRaw = parseFloat(param('amount', '0'));
   var amount = isNaN(amountRaw) || amountRaw < 0 ? 0 : amountRaw;
 
+  // Receiver data is only used to build the payload; it is never displayed.
   var opts = {
     key: param('key', 'jonnasfonini@gmail.com'),
     name: param('name', 'Loja Pix'),
     city: param('city', 'Sao Paulo'),
-    description: param('description', 'Invoice #4'),
-    txid: param('txid', 'ORDER123'),
+    description: param('description', ''),
+    txid: param('txid', ''),
     amount: amount
   };
 
   var money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-  var amountText = amount === 0 ? 'a combinar' : money.format(amount);
+  var amountText = amount === 0 ? 'Valor livre' : money.format(amount);
 
   $('amount').textContent = amountText;
-  $('stepAmount').textContent = amountText;
-  $('merchantName').textContent = opts.name;
-  $('merchantCity').textContent = opts.city;
-  $('receiver').textContent = opts.name;
-  $('orderId').textContent = opts.txid || '—';
-  $('description').textContent = opts.description || '—';
-  $('avatar').textContent = (opts.name.charAt(0) || 'P').toUpperCase();
-  document.title = 'Pix ' + amountText + ' · ' + opts.name;
+  document.title = 'Pix · ' + amountText;
+
+  function fail(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    $('qr').hidden = true;
+    $('copy').hidden = true;
+  }
 
   var problem = PixCode.validate(opts);
-  if (problem) {
-    $('error').textContent = problem;
-    $('error').hidden = false;
-    $('pay').hidden = true;
+  if (problem) { fail(problem); return; }
+
+  var payload;
+  try {
+    payload = PixCode.build(opts);
+  } catch (err) {
+    fail('Não foi possível gerar o código Pix.');
     return;
   }
 
-  var payload = PixCode.build(opts);
   $('qr').innerHTML = PixCode.makeQR(payload, 8);
-  $('code').textContent = payload;
+  $('qr').hidden = false;
+  $('copy').hidden = false;
+  $('error').hidden = true;
 
   $('copy').addEventListener('click', function () {
     var button = $('copy');
@@ -78,29 +84,4 @@
       fallback();
     }
   });
-
-  $('toggle').addEventListener('click', function () {
-    var code = $('code');
-    code.classList.toggle('collapsed');
-    $('toggle').textContent = code.classList.contains('collapsed')
-      ? 'Mostrar código completo'
-      : 'Ocultar código';
-  });
-
-  // 15 minute countdown, like a real Pix charge.
-  var left = 15 * 60;
-  var timer = $('timer');
-  var tick = function () {
-    var minutes = Math.floor(left / 60);
-    var seconds = left % 60;
-    timer.textContent = minutes + ':' + (seconds < 10 ? '0' : '') + seconds;
-    if (left <= 0) {
-      clearInterval(handle);
-      timer.textContent = 'expirado';
-      return;
-    }
-    left -= 1;
-  };
-  tick();
-  var handle = setInterval(tick, 1000);
 })();

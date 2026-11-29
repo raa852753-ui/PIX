@@ -79,27 +79,15 @@
     background: rgba(255,123,114,.1); border: 1px solid rgba(255,123,114,.38); color: var(--red);
   }
   .hint { color: var(--muted); font-size: 13.5px; margin: 0; }
-  .payload {
-    width: 100%; min-height: 104px; resize: vertical; margin-bottom: 12px;
-    padding: 12px 13px; border-radius: 10px; border: 1px solid var(--line);
-    background: #0a1119; color: var(--green);
+  .link {
+    width: 100%; margin-bottom: 12px; padding: 12px 13px; border-radius: 10px;
+    border: 1px solid rgba(51,214,137,.35); background: #0a1119; color: var(--green);
     font: 12.5px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
-    word-break: break-all;
+    outline: none; text-overflow: ellipsis;
   }
-  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
-  .qr { text-align: center; }
-  .qr svg {
-    width: 100%; max-width: 288px; height: auto;
-    background: #fff; padding: 10px; border-radius: 14px;
-    box-shadow: 0 10px 26px rgba(0,0,0,.35);
-  }
-  .meta { margin: 18px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
-  .meta li {
-    display: flex; justify-content: space-between; gap: 14px;
-    padding: 6px 0; border-bottom: 1px dashed var(--line);
-  }
-  .meta li:last-child { border-bottom: 0; }
-  .meta b { color: var(--text); font-weight: 500; text-align: right; word-break: break-word; }
+  .link:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(51,214,137,.16); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .actions .secondary { text-decoration: none; display: inline-flex; align-items: center; }
   footer { margin-top: 26px; text-align: center; color: var(--muted); font-size: 12px; }
   footer a { color: var(--accent); text-decoration: none; }
 </style>
@@ -109,7 +97,7 @@
   <header>
     <div class="badge"><i></i> Works offline in your browser</div>
     <h1>Pix Generator</h1>
-    <p>Fill in the receiver details and get a ready-to-use Pix copy-and-paste code plus its QR Code.</p>
+    <p>Fill in the receiver details and get a unique payment link that opens a clean Pix QR Code page.</p>
   </header>
 
   <div class="grid">
@@ -135,18 +123,16 @@
     </section>
 
     <section class="card">
-      <h2>Result</h2>
+      <h2>Payment link</h2>
       <div id="error" class="error" hidden></div>
-      <p id="hint" class="hint" hidden>Fill the form and press Generate Pix.</p>
+      <p id="hint" class="hint">Fill the form and press Generate Pix to create a unique payment link.</p>
       <div id="result" hidden>
-        <textarea id="payload" class="payload" readonly></textarea>
+        <input id="linkValue" class="link" type="text" readonly aria-label="Payment link">
         <div class="actions">
-          <button id="copy" class="secondary" type="button">Copy Pix code</button>
-          <button id="download" class="secondary" type="button">Download QR (SVG)</button>
-          <button id="link" class="secondary" type="button">Copy payment link</button>
+          <button id="copy" class="secondary" type="button">Copy payment link</button>
+          <a id="open" class="secondary" href="#" target="_blank" rel="noopener">Open payment page</a>
         </div>
-        <div id="qr" class="qr"></div>
-        <ul class="meta" id="meta"></ul>
+        <p class="hint">The payment page shows only the amount, the Pix QR Code and a copy button.</p>
       </div>
     </section>
   </div>
@@ -154,7 +140,6 @@
   <footer>Payload follows the BR Code (EMV) spec used by Pix · same output as <a href="https://github.com/fonini/go-pix">fonini/go-pix</a></footer>
 </div>
 
-<script src="vendor/qrcode.js"></script>
 <script src="pix.js"></script>
 <script src="app.js"></script>
 </body>

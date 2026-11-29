@@ -102,6 +102,20 @@
     return new TextDecoder().decode(bytes);
   }
 
+  function uniqueId() {
+    var bytes = new Uint8Array(9);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    var out = '';
+    for (var j = 0; j < bytes.length; j++) out += bytes[j].toString(16).padStart(2, '0');
+    return out;
+  }
+
+  // Each payment gets its own token (thanks to the random id), so two charges
+  // with identical details still produce different, shareable URLs.
   function encodeToken(opts) {
     return b64urlEncode(JSON.stringify({
       k: opts.key || '',
@@ -109,7 +123,8 @@
       c: opts.city || '',
       a: opts.amount || 0,
       d: opts.description || '',
-      t: opts.txid || ''
+      t: opts.txid || '',
+      i: uniqueId()
     }));
   }
 

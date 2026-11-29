@@ -1,4 +1,4 @@
-// Generator page: wires the form to the shared PixCode helpers.
+// Generator page: turns the form into a unique shareable payment link.
 (function () {
   'use strict';
 
@@ -16,15 +16,6 @@
     };
   }
 
-  function renderRow(label, value) {
-    var li = document.createElement('li');
-    var b = document.createElement('b');
-    b.textContent = value;
-    li.appendChild(document.createTextNode(label));
-    li.appendChild(b);
-    return li;
-  }
-
   function showError(message) {
     $('error').textContent = message;
     $('error').hidden = false;
@@ -32,43 +23,11 @@
     $('hint').hidden = true;
   }
 
-  function render() {
-    var opts = readForm();
-    var problem = PixCode.validate(opts);
-    if (problem) { showError(problem); return; }
-
-    var payload;
-    try {
-      payload = PixCode.build(opts);
-      $('qr').innerHTML = PixCode.makeQR(payload);
-    } catch (err) {
-      showError('Could not build the QR Code: ' + err.message);
-      return;
-    }
-
+  function resetResult() {
     $('error').hidden = true;
-    $('hint').hidden = true;
-    $('payload').value = payload;
-    $('result').hidden = false;
-
-    var meta = $('meta');
-    meta.textContent = '';
-    meta.appendChild(renderRow('Pix key', opts.key));
-    meta.appendChild(renderRow('Name', opts.name));
-    meta.appendChild(renderRow('City', opts.city));
-    meta.appendChild(renderRow('Amount', opts.amount !== 0 ? 'R$ ' + opts.amount.toFixed(2) : 'payer chooses'));
-    meta.appendChild(renderRow('Description', opts.description || '—'));
-    meta.appendChild(renderRow('Transaction ID', opts.txid || '—'));
+    $('result').hidden = true;
+    $('hint').hidden = false;
   }
-
-  $('form').addEventListener('submit', function (event) {
-    event.preventDefault();
-    render();
-  });
-
-  ['key', 'name', 'city', 'amount', 'txid', 'description'].forEach(function (id) {
-    $(id).addEventListener('input', render);
-  });
 
   function copyText(text, button, idle) {
     var done = function () {
@@ -90,29 +49,38 @@
     }
   }
 
-  $('copy').addEventListener('click', function () {
-    copyText($('payload').value, $('copy'), 'Copy Pix code');
-  });
+  $('form').addEventListener('submit', function (event) {
+    event.preventDefault();
 
-  // Checkout link: /checkout/<token>, so the URL shows no form values.
-  $('link').addEventListener('click', function () {
     var opts = readForm();
     var problem = PixCode.validate(opts);
     if (problem) { showError(problem); return; }
+
+    // Build the payload once so an invalid charge never produces a link.
+    try {
+      PixCode.build(opts);
+    } catch (err) {
+      showError('Could not build the Pix code: ' + err.message);
+      return;
+    }
+
+    // Every generation gets a fresh id, so each payment has its own URL.
     var url = window.location.origin + '/checkout/' + PixCode.encodeToken(opts);
-    copyText(url, $('link'), 'Copy payment link');
+
+    $('error').hidden = true;
+    $('hint').hidden = true;
+    $('linkValue').value = url;
+    $('open').href = url;
+    $('result').hidden = false;
+    $('linkValue').select();
   });
 
-  $('download').addEventListener('click', function () {
-    var svg = $('qr').querySelector('svg');
-    if (!svg) return;
-    var blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
-    var link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'pix-qr.svg';
-    link.click();
-    setTimeout(function () { URL.revokeObjectURL(link.href); }, 2000);
+  ['key', 'name', 'city', 'amount', 'txid', 'description'].forEach(function (id) {
+    $(id).addEventListener('input', resetResult);
   });
 
-  render();
+  $('copy').addEventListener('click', function () {
+    if (!$('linkValue').value) return;
+    copyText($('linkValue').value, $('copy'), 'Copy payment link');
+  });
 })();
