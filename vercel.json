@@ -1,6 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
+  "redirects": [
+    {
+      "source": "/links",
+      "destination": "https://pix-generator-bx5brj.freebuff.site/links/",
+      "permanent": false
+    },
+    {
+      "source": "/links/(.*)",
+      "destination": "https://pix-generator-bx5brj.freebuff.site/links/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/checkout/:token([^./]+)",
