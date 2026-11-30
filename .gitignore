@@ -3,3 +3,6 @@
 # local dev
 .wrangler/
 node_modules/
+
+# dashboard password (set as the DASHBOARD_TOKEN secret)
+.dashboard-password.txt
