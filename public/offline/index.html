@@ -70,6 +70,11 @@
   button:hover { filter: brightness(1.09); }
   button:active { transform: translateY(1px); }
   .submit { width: 100%; margin-top: 4px; font-size: 15px; }
+  .mini {
+    display: block; background: none; box-shadow: none; padding: 8px 0 0; margin: 0 auto;
+    color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: underline;
+  }
+  .mini:hover { filter: none; color: var(--text); }
   .secondary {
     background: #1d2634; color: var(--text); border: 1px solid var(--line);
     font-weight: 500; font-size: 13px; padding: 9px 14px;
@@ -117,7 +122,7 @@
             <input id="txid" name="txid" value="ORDER123" placeholder="ORDER123" maxlength="25"></label>
         </div>
         <label><span>Description — optional</span>
-          <input id="description" name="description" value="Invoice #4" placeholder="Invoice #4"></label>
+          <input id="description" name="description" value="Invoice #4" placeholder="Invoice #4" maxlength="90"></label>
         <label><span>Link valid for</span>
           <select id="expires" name="expires">
             <option value="5">5 minutes</option>
@@ -128,6 +133,7 @@
             <option value="0">No expiry</option>
           </select></label>
         <button class="submit" type="submit">Generate Pix</button>
+        <button class="mini" id="forget" type="button" hidden>Clear saved receiver details</button>
       </form>
     </section>
 

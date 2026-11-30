@@ -77,6 +77,11 @@
   button:hover { filter: brightness(1.06); }
   button:active { transform: translateY(1px); }
   button:focus-visible { outline: 3px solid rgba(22,163,74,.35); outline-offset: 2px; }
+  .steps {
+    margin: 18px 0 0; padding: 0 0 0 18px; text-align: left;
+    font-size: 12.5px; line-height: 1.75; color: var(--muted);
+  }
+  .steps strong { color: var(--text); font-weight: 600; }
   .error {
     margin: 22px 0 0; padding: 14px 16px; border-radius: 14px;
     background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 13.5px;
@@ -104,6 +109,12 @@
   <div class="qr" id="qr" hidden></div>
 
   <button id="copy" type="button" hidden>Copiar código Pix</button>
+
+  <ol class="steps" id="steps" hidden>
+    <li>Abra o app do seu banco e escolha pagar com Pix.</li>
+    <li>Toque em <strong>Pix Copia e Cola</strong> e cole o código copiado.</li>
+    <li>Confira o valor e conclua o pagamento.</li>
+  </ol>
 </main>
 
 <script src="/vendor/qrcode.js"></script>

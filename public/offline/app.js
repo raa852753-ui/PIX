@@ -31,6 +31,34 @@
     $('hint').hidden = false;
   }
 
+  // Receiver details are remembered in this browser, so charging the same
+  // customer again does not mean typing the key, name and city every time.
+  var SAVED = 'pixsite.receiver';
+
+  function restoreReceiver() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(SAVED) || 'null'); } catch (err) { saved = null; }
+    if (!saved || typeof saved !== 'object') return;
+    ['key', 'name', 'city'].forEach(function (id) {
+      if (typeof saved[id] === 'string' && saved[id]) $(id).value = saved[id];
+    });
+    $('forget').hidden = false;
+  }
+
+  function saveReceiver(opts) {
+    try {
+      localStorage.setItem(SAVED, JSON.stringify({ key: opts.key, name: opts.name, city: opts.city }));
+      $('forget').hidden = false;
+    } catch (err) { /* storage unavailable: the form still works */ }
+  }
+
+  function forgetReceiver() {
+    try { localStorage.removeItem(SAVED); } catch (err) { /* ignore */ }
+    ['key', 'name', 'city'].forEach(function (id) { $(id).value = ''; });
+    $('forget').hidden = true;
+    resetResult();
+  }
+
   function copyText(text, button, idle) {
     var done = function () {
       button.textContent = 'Copied!';
@@ -66,6 +94,8 @@
       return;
     }
 
+    saveReceiver(opts);
+
     // Every generation gets a fresh id, so each payment has its own URL.
     var url = window.location.origin + '/checkout/' + PixCode.encodeToken(opts);
 
@@ -77,9 +107,13 @@
     $('linkValue').select();
   });
 
+  restoreReceiver();
+
   ['key', 'name', 'city', 'amount', 'txid', 'description', 'expires'].forEach(function (id) {
     $(id).addEventListener('input', resetResult);
   });
+
+  $('forget').addEventListener('click', forgetReceiver);
 
   $('copy').addEventListener('click', function () {
     if (!$('linkValue').value) return;

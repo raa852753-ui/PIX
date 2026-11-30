@@ -16,6 +16,7 @@
     $('qr').innerHTML = '';
     $('qr').hidden = true;
     $('copy').hidden = true;
+    $('steps').hidden = true;
   }
 
   function bindCopy(getCode) {
@@ -137,6 +138,7 @@
       $('qr').innerHTML = PixCode.makeQR(qrCode, 8);
       $('qr').hidden = false;
       $('copy').hidden = false;
+      $('steps').hidden = false;
       $('paid').hidden = true;
       $('error').hidden = true;
       if (data.expiresAt) startCountdown(data.expiresAt);
@@ -199,6 +201,7 @@
 
     $('qr').hidden = false;
     $('copy').hidden = false;
+    $('steps').hidden = false;
     $('error').hidden = true;
     bindCopy(function () { return parsed.code; });
   }
@@ -210,33 +213,6 @@
     var tokenBroken = Boolean(token) && !tokenData;
     tokenData = tokenData || {};
 
-    function param(name, fallback) {
-      var value = params.get(name);
-      if (value !== null && value.trim() !== '') return value.trim();
-      var fromToken = tokenData[name];
-      if (fromToken !== undefined && fromToken !== null && String(fromToken).trim() !== '') {
-        return String(fromToken).trim();
-      }
-      return fallback;
-    }
-
-    var amountRaw = parseFloat(param('amount', '0'));
-    var amount = isNaN(amountRaw) || amountRaw < 0 ? 0 : amountRaw;
-
-    // Receiver data is only used to build the payload; it is never displayed.
-    var opts = {
-      key: param('key', 'jonnasfonini@gmail.com'),
-      name: param('name', 'Loja Pix'),
-      city: param('city', 'Sao Paulo'),
-      description: param('description', ''),
-      txid: param('txid', ''),
-      amount: amount
-    };
-
-    var amountText = amount === 0 ? 'Valor livre' : money.format(amount);
-    $('amount').textContent = amountText;
-    document.title = 'Pix · ' + amountText;
-
     // A broken or truncated link must never fall back to a default receiver.
     if (tokenBroken) {
       document.title = 'Link inválido';
@@ -246,6 +222,45 @@
       hideCode();
       return;
     }
+
+    // The token in the path *is* the charge, so it stays authoritative: while
+    // it is present the query string is never read. Otherwise whoever received
+    // a link could append ?key=... and have the buyer pay someone else.
+    function param(name, fallback) {
+      var value = token ? tokenData[name] : params.get(name);
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        return String(value).trim();
+      }
+      return fallback;
+    }
+
+    var amountRaw = parseFloat(param('amount', '0'));
+    var amount = isNaN(amountRaw) || amountRaw < 0 ? 0 : amountRaw;
+
+    // Receiver data is only used to build the payload; it is never displayed.
+    var opts = {
+      key: param('key', ''),
+      name: param('name', 'Loja Pix'),
+      city: param('city', 'Sao Paulo'),
+      description: param('description', ''),
+      txid: param('txid', ''),
+      amount: amount
+    };
+
+    // Without a Pix key no code can be built; never substitute a key of our
+    // own for the missing one.
+    if (!opts.key) {
+      document.title = 'Link inválido';
+      $('amount').hidden = true;
+      $('error').textContent = 'Link inválido ou incompleto.';
+      $('error').hidden = false;
+      hideCode();
+      return;
+    }
+
+    var amountText = amount === 0 ? 'Valor livre' : money.format(amount);
+    $('amount').textContent = amountText;
+    document.title = 'Pix · ' + amountText;
 
     function fail(message) {
       $('error').textContent = message;
@@ -306,6 +321,7 @@
     $('qr').innerHTML = PixCode.makeQR(payload, 8);
     $('qr').hidden = false;
     $('copy').hidden = false;
+    $('steps').hidden = false;
     $('error').hidden = true;
     if (expiresAt) startCountdown();
 
