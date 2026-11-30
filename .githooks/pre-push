@@ -1,0 +1,31 @@
+#!/bin/sh
+# Deploys this site to Vercel production on every push to main.
+#
+# Vercel's own Git integration is not connected (the linked account has no
+# write access to raa852753-ui/PIX), so the push itself does the deploy with
+# the logged-in Vercel CLI.
+#
+# The Cloudflare side (Freebuff Sites) has no push trigger at all: that host is
+# deployed through the Freebuff Sites deploy step, so it still needs to run in
+# the agent turn. Nothing here can reach it.
+#
+# The push must never be blocked by a deploy problem, so this always exits 0.
+
+deploy=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "0000000000000000000000000000000000000000" ] && continue
+  [ "$remote_ref" = "refs/heads/main" ] && deploy=1
+done
+
+if [ "$deploy" -eq 1 ]; then
+  root=$(git rev-parse --show-toplevel)
+  echo "==> main par push: Vercel production deploy chal raha hai…"
+  if (cd "$root" && npx --yes vercel@latest deploy --prod --yes); then
+    echo "==> Vercel production update ho gaya."
+  else
+    echo "==> Vercel deploy FAIL hua (push phir bhi ho gaya)." >&2
+  fi
+  echo "==> Note: Cloudflare (Freebuff Sites) ka deploy push se trigger nahi hota; wo agent turn me chalta hai."
+fi
+
+exit 0
