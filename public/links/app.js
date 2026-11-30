@@ -19,7 +19,7 @@
   var money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   var when = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-  var state = { items: [], total: 0, seq: 0, busy: false, everLoaded: false };
+  var state = { items: [], total: 0, seq: 0, busy: false, everLoaded: false, psp: '' };
   var timer = 0;
 
   function formatWhen(ms) {
@@ -91,7 +91,13 @@
   function render(counts) {
     $('summary').textContent = summaryText(counts);
     $('tablewrap').hidden = state.total === 0;
-    $('empty').hidden = state.total !== 0;
+
+    var empty = $('empty');
+    empty.hidden = state.total !== 0;
+    empty.textContent = state.psp === 'unconfigured'
+      ? 'Nenhum link ainda. O Pix não está configurado no servidor (MP_ACCESS_TOKEN), então nenhum link novo pode ser criado.'
+      : 'Nenhum link encontrado.';
+
     updatePager();
   }
 
@@ -187,6 +193,7 @@
           });
 
           state.total = Number(data.total) || 0;
+          state.psp = data.psp || '';
           state.busy = false;
           state.everLoaded = true;
           render(data.counts || {});

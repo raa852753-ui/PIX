@@ -396,6 +396,9 @@ async function listLinks(request, env, url) {
 
   return json({
     now,
+    // The dashboard uses this to explain an empty list: without the PSP token
+    // no link can be created, and "no links" would look like a broken panel.
+    psp: pspMode(env),
     total: matching ? matching.total : 0,
     offset,
     limit,
