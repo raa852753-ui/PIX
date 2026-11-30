@@ -18,6 +18,12 @@ const DEFAULT_MINUTES = 30;
 const MAX_AMOUNT = 100000;
 const SYNC_INTERVAL_MS = 4000;
 
+// Dashboard gate: the secret lives in the DASHBOARD_TOKEN binding. Without it
+// the link list stays closed instead of falling back to "open to everyone".
+const DASH_COOKIE = 'pix_dash';
+const DASH_SESSION_SECONDS = 7 * 24 * 3600;
+const MIN_DASH_TOKEN_LENGTH = 8;
+
 const MP_API = 'https://api.mercadopago.com';
 
 export default {
@@ -40,11 +46,10 @@ export default {
 
 // ---------------------------------------------------------------- helpers
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
-  });
+function json(data, status = 200, extra) {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+  if (extra) Object.assign(headers, extra);
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 function randomHex(bytes) {
@@ -139,7 +144,15 @@ async function handleApi(request, env, url) {
   }
 
   if (path === '/api/links' && request.method === 'GET') {
-    return listLinks(env, url);
+    return listLinks(request, env, url);
+  }
+
+  if (path === '/api/dashboard/session' && request.method === 'POST') {
+    return dashboardLogin(request, env, url);
+  }
+
+  if (path === '/api/dashboard/session' && request.method === 'DELETE') {
+    return dashboardLogout(request, env, url);
   }
 
   const linkMatch = path.match(/^\/api\/links\/([^/]+)$/);
@@ -256,9 +269,72 @@ async function createLink(request, env, url) {
   );
 }
 
+// ---------------------------------------------------------------- dashboard gate
+
+function dashToken(env) {
+  const token = typeof env.DASHBOARD_TOKEN === 'string' ? env.DASHBOARD_TOKEN : '';
+  return token.length >= MIN_DASH_TOKEN_LENGTH ? token : '';
+}
+
+function cookieValue(request, name) {
+  const header = request.headers.get('cookie') || '';
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index > 0 && part.slice(0, index).trim() === name) {
+      return decodeURIComponent(part.slice(index + 1).trim());
+    }
+  }
+  return '';
+}
+
+function sessionCookie(token, url, maxAge) {
+  return (
+    DASH_COOKIE + '=' + encodeURIComponent(token) +
+    '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge +
+    (url.protocol === 'https:' ? '; Secure' : '')
+  );
+}
+
+function dashboardAuthorized(request, env) {
+  const token = dashToken(env);
+  if (!token) return false;
+  const given = cookieValue(request, DASH_COOKIE) || request.headers.get('x-dashboard-token') || '';
+  return given.length === token.length && constantTimeEqual(given, token);
+}
+
+async function dashboardLogin(request, env, url) {
+  const token = dashToken(env);
+  if (!token) return json({ error: 'dashboard_not_configured' }, 503);
+  if (!sameOrigin(request)) return json({ error: 'forbidden_origin' }, 403);
+
+  const raw = await request.text();
+  if (raw.length > 1024) return json({ error: 'payload_too_large' }, 413);
+
+  let supplied = '';
+  try {
+    supplied = String((JSON.parse(raw) || {}).token || '');
+  } catch (err) {
+    supplied = '';
+  }
+
+  if (!supplied || !constantTimeEqual(supplied, token)) {
+    return json({ error: 'unauthorized' }, 401);
+  }
+
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(token, url, DASH_SESSION_SECONDS) });
+}
+
+function dashboardLogout(request, env, url) {
+  if (!sameOrigin(request)) return json({ error: 'forbidden_origin' }, 403);
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', url, 0) });
+}
+
 // Dashboard feed: the newest links, optionally filtered by status or by a
 // substring of the id/description. Payer e-mail and PSP ids stay out of it.
-async function listLinks(env, url) {
+async function listLinks(request, env, url) {
+  if (!dashToken(env)) return json({ error: 'dashboard_not_configured' }, 503);
+  if (!dashboardAuthorized(request, env)) return json({ error: 'unauthorized' }, 401);
+
   await ensureSchema(env);
 
   const params = url.searchParams;

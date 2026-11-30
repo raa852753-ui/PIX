@@ -40,12 +40,29 @@
   }
   h1 { margin: 4px 0 0; font-size: clamp(24px, 4vw, 30px); letter-spacing: -.6px; }
   .sub { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .ghost {
     padding: 10px 16px; font: inherit; font-size: 13.5px; font-weight: 600;
     color: var(--text); cursor: pointer; background: var(--card);
     border: 1px solid var(--line); border-radius: 12px;
     transition: border-color .15s, transform .06s;
   }
+  .login {
+    max-width: 380px; margin: 40px auto; padding: 24px 22px 22px;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; box-shadow: 0 24px 60px rgba(15,23,42,.08);
+  }
+  .login h2 { margin: 6px 0 18px; font-size: 20px; letter-spacing: -.3px; }
+  .login form { display: grid; gap: 10px; }
+  .login .primary {
+    padding: 13px 18px; font: inherit; font-size: 14.5px; font-weight: 600; color: #fff;
+    cursor: pointer; border: 0; border-radius: 12px;
+    background: linear-gradient(180deg, #22c55e, var(--green-dark));
+    box-shadow: 0 10px 24px rgba(22,163,74,.22);
+  }
+  .login .primary:hover { filter: brightness(1.06); }
+  .login .primary[disabled] { opacity: .65; cursor: default; }
+  .login .msg { margin: 14px 0 0; }
   .ghost:hover { border-color: #cfd8e3; }
   .ghost:active { transform: translateY(1px); }
   .ghost:focus-visible { outline: 3px solid rgba(22,163,74,.3); outline-offset: 2px; }
@@ -127,10 +144,23 @@
       <h1>Links de pagamento</h1>
       <p class="sub" id="summary">Carregando…</p>
     </div>
-    <button class="ghost" id="reload" type="button">Atualizar</button>
+    <div class="actions">
+      <button class="ghost" id="logout" type="button" hidden>Sair</button>
+      <button class="ghost" id="reload" type="button">Atualizar</button>
+    </div>
   </header>
 
-  <section class="controls">
+  <section class="login" id="login" hidden>
+    <p class="eyebrow">Acesso restrito</p>
+    <h2>Senha do painel</h2>
+    <form id="loginForm" autocomplete="off">
+      <input id="pass" type="password" autocomplete="current-password" placeholder="Senha" required>
+      <button class="primary" id="enter" type="submit">Entrar</button>
+    </form>
+    <p class="msg" id="loginMsg" hidden></p>
+  </section>
+
+  <section class="controls" id="controls">
     <label class="field">
       <span>Buscar</span>
       <input id="q" type="search" placeholder="ID ou descrição" autocomplete="off">
