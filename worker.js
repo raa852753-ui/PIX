@@ -7,7 +7,10 @@
 // which reads its state from GET /api/links/:id.
 
 const LINK_ID = /^pl_[a-f0-9]{24}$/;
-const CHECKOUT_PATH = /^\/checkout\/([^/.]{1,200})\/?$/;
+// The token is base64url of the charge details, so a long receiver name or
+// description makes it longer than 200 characters; the page itself reads the
+// token client-side, so only the format matters here.
+const CHECKOUT_PATH = /^\/checkout\/([^/.]{1,800})\/?$/;
 
 // Mercado Pago accepts date_of_expiration between 30 minutes and 30 days.
 const ALLOWED_MINUTES = [30, 60, 360, 1440, 4320];

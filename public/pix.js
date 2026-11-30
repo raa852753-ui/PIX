@@ -35,11 +35,19 @@
 
   function runeLen(str) { return Array.from(str).length; }
 
+  // Tag 59 holds at most 25 characters, so a longer receiver name is cut down
+  // to fit instead of being rejected. A trailing space left by the cut is
+  // dropped so the code never ends the name with a gap.
+  function fitName(name) {
+    var str = String(name || '');
+    if (runeLen(str) <= 25) return str;
+    return Array.from(str).slice(0, 25).join('').replace(/\s+$/, '');
+  }
+
   function validate(opts) {
     if (!opts.key) return 'The Pix key is required.';
     if (!opts.name) return 'The receiver name is required.';
     if (!opts.city) return 'The city is required.';
-    if (runeLen(opts.name) > 25) return 'The name must be at most 25 characters long.';
     if (runeLen(opts.city) > 15) return 'The city must be at most 15 characters long.';
     if (opts.txid) {
       if (runeLen(opts.txid) > 25) return 'The transaction ID must be at most 25 characters long.';
@@ -55,7 +63,7 @@
       '52': '0000',
       '53': '986',
       '58': 'BR',
-      '59': opts.name,
+      '59': fitName(opts.name),
       '60': opts.city,
       '62': {
         '05': opts.txid || '***',
@@ -133,37 +141,45 @@
 
   // ---------------------------------------------------------- BR Code input
 
-  function tlvMap(str) {
+  // TLV lengths count UTF-8 bytes, not characters, so the payload is walked as
+  // bytes: an accented receiver name ("Açaí", "LTDA") is longer in bytes than
+  // in characters and used to push every later field out of place.
+  var decoder = new TextDecoder();
+  function tlvMap(bytes) {
     var out = {};
     var i = 0;
-    while (i + 4 <= str.length) {
-      var tag = str.substr(i, 2);
-      var len = parseInt(str.substr(i + 2, 2), 10);
-      if (isNaN(len) || i + 4 + len > str.length) return null;
-      out[tag] = str.substr(i + 4, len);
+    while (i + 4 <= bytes.length) {
+      var d1 = bytes[i + 2] - 48;
+      var d2 = bytes[i + 3] - 48;
+      if (d1 < 0 || d1 > 9 || d2 < 0 || d2 > 9) return null;
+      var len = d1 * 10 + d2;
+      if (i + 4 + len > bytes.length) return null;
+      out[String.fromCharCode(bytes[i], bytes[i + 1])] = bytes.subarray(i + 4, i + 4 + len);
       i += 4 + len;
     }
-    return i === str.length ? out : null;
+    return i === bytes.length ? out : null;
   }
+
+  function text(bytes) { return bytes ? decoder.decode(bytes) : ''; }
 
   function readCode(payload) {
     if (payload.length < 24) return null;
     if (payload.slice(-8, -4) !== '6304') return null;
     if (crc16(payload.slice(0, -4)) !== payload.slice(-4).toUpperCase()) return null;
 
-    var map = tlvMap(payload);
-    if (!map || map['00'] !== '01') return null;
+    var map = tlvMap(encoder.encode(payload));
+    if (!map || text(map['00']) !== '01') return null;
 
     var account = map['26'] ? tlvMap(map['26']) : null;
-    if (!account || account['00'] !== 'BR.GOV.BCB.PIX' || !account['01']) return null;
+    if (!account || text(account['00']) !== 'BR.GOV.BCB.PIX' || !text(account['01'])) return null;
 
-    var amount = parseFloat(map['54']);
+    var amount = parseFloat(text(map['54']));
     return {
       code: payload,
-      key: account['01'],
+      key: text(account['01']),
       amount: isNaN(amount) || amount < 0 ? 0 : amount,
-      name: map['59'] || '',
-      city: map['60'] || ''
+      name: text(map['59']),
+      city: text(map['60'])
     };
   }
 
