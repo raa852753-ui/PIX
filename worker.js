@@ -138,6 +138,10 @@ async function handleApi(request, env, url) {
     return createLink(request, env, url);
   }
 
+  if (path === '/api/links' && request.method === 'GET') {
+    return listLinks(env, url);
+  }
+
   const linkMatch = path.match(/^\/api\/links\/([^/]+)$/);
   if (linkMatch && request.method === 'GET') {
     return getLink(env, linkMatch[1]);
@@ -250,6 +254,62 @@ async function createLink(request, env, url) {
     },
     201
   );
+}
+
+// Dashboard feed: the newest links, optionally filtered by status or by a
+// substring of the id/description. Payer e-mail and PSP ids stay out of it.
+async function listLinks(env, url) {
+  await ensureSchema(env);
+
+  const params = url.searchParams;
+  const query = String(params.get('q') || '').trim().slice(0, 80);
+  const filter = String(params.get('status') || '').trim();
+  const requested = Number(params.get('limit'));
+  const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 200) : 100;
+  const now = Date.now();
+
+  const where = [];
+  const binds = [];
+
+  if (filter === 'pending') {
+    where.push("status = 'pending' AND expires_at > ?");
+    binds.push(now);
+  } else if (filter === 'expired') {
+    where.push("(status = 'expired' OR (status = 'pending' AND expires_at <= ?))");
+    binds.push(now);
+  } else if (filter === 'paid' || filter === 'cancelled') {
+    where.push('status = ?');
+    binds.push(filter);
+  }
+
+  if (query) {
+    // Escape LIKE wildcards so an id like pl_7426 matches literally.
+    where.push("(id LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");
+    const like = '%' + query.replace(/[\\%_]/g, (ch) => '\\' + ch) + '%';
+    binds.push(like, like);
+  }
+
+  const sql =
+    'SELECT id, amount_cents, description, status, created_at, expires_at, paid_at ' +
+    'FROM payment_links' +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '') +
+    ' ORDER BY created_at DESC LIMIT ?';
+  binds.push(limit);
+
+  const { results } = await env.DB.prepare(sql).bind(...binds).all();
+
+  return json({
+    now,
+    links: (results || []).map((row) => ({
+      id: row.id,
+      amount: row.amount_cents / 100,
+      status: row.status === 'pending' && row.expires_at <= now ? 'expired' : row.status,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      paidAt: row.paid_at || null,
+      description: row.description || ''
+    }))
+  });
 }
 
 async function getLink(env, id) {
