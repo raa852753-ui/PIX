@@ -264,8 +264,10 @@ async function listLinks(env, url) {
   const params = url.searchParams;
   const query = String(params.get('q') || '').trim().slice(0, 80);
   const filter = String(params.get('status') || '').trim();
-  const requested = Number(params.get('limit'));
-  const limit = Number.isFinite(requested) && requested > 0 ? Math.min(Math.floor(requested), 200) : 100;
+  const requestedLimit = Number(params.get('limit'));
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0 ? Math.min(Math.floor(requestedLimit), 200) : 50;
+  const requestedOffset = Number(params.get('offset'));
+  const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? Math.floor(requestedOffset) : 0;
   const now = Date.now();
 
   const where = [];
@@ -282,24 +284,52 @@ async function listLinks(env, url) {
     binds.push(filter);
   }
 
+  // The search also drives the summary counts, so it is kept separately from
+  // the status filter (which only narrows the page being read).
+  let searchSql = '';
+  let searchBinds = [];
   if (query) {
     // Escape LIKE wildcards so an id like pl_7426 matches literally.
-    where.push("(id LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");
     const like = '%' + query.replace(/[\\%_]/g, (ch) => '\\' + ch) + '%';
+    searchSql = " WHERE (id LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')";
+    searchBinds = [like, like];
+    where.push("(id LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')");
     binds.push(like, like);
   }
 
-  const sql =
-    'SELECT id, amount_cents, description, status, created_at, expires_at, paid_at ' +
-    'FROM payment_links' +
-    (where.length ? ' WHERE ' + where.join(' AND ') : '') +
-    ' ORDER BY created_at DESC LIMIT ?';
-  binds.push(limit);
+  const filterSql = where.length ? ' WHERE ' + where.join(' AND ') : '';
 
-  const { results } = await env.DB.prepare(sql).bind(...binds).all();
+  const matching = await env.DB.prepare('SELECT COUNT(*) AS total FROM payment_links' + filterSql)
+    .bind(...binds)
+    .first();
+
+  const counts = await env.DB.prepare(
+    'SELECT COUNT(*) AS total, ' +
+      "SUM(CASE WHEN status = 'pending' AND expires_at > ? THEN 1 ELSE 0 END) AS pending, " +
+      "SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid, " +
+      "SUM(CASE WHEN status = 'expired' OR (status = 'pending' AND expires_at <= ?) THEN 1 ELSE 0 END) AS expired, " +
+      "SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled " +
+      'FROM payment_links' + searchSql
+  ).bind(now, now, ...searchBinds).first();
+
+  const { results } = await env.DB.prepare(
+    'SELECT id, amount_cents, description, status, created_at, expires_at, paid_at ' +
+      'FROM payment_links' + filterSql +
+      ' ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?'
+  ).bind(...binds, limit, offset).all();
 
   return json({
     now,
+    total: matching ? matching.total : 0,
+    offset,
+    limit,
+    counts: {
+      all: counts ? counts.total : 0,
+      pending: (counts && counts.pending) || 0,
+      paid: (counts && counts.paid) || 0,
+      expired: (counts && counts.expired) || 0,
+      cancelled: (counts && counts.cancelled) || 0
+    },
     links: (results || []).map((row) => ({
       id: row.id,
       amount: row.amount_cents / 100,

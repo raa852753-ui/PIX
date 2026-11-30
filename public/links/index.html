@@ -104,6 +104,12 @@
     background: var(--card); border: 1px dashed var(--line);
     border-radius: 18px; color: var(--muted); font-size: 14px;
   }
+  .pager {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-top: 14px;
+  }
+  .shown { font-size: 13px; color: var(--muted); }
+  .pager button[disabled] { opacity: .6; cursor: default; transform: none; }
   @media (max-width: 620px) {
     body { padding: 22px 12px 36px; }
     .controls { grid-template-columns: minmax(0, 1fr); }
@@ -159,6 +165,11 @@
   </div>
 
   <p class="empty" id="empty" hidden>Nenhum link encontrado.</p>
+
+  <div class="pager" id="pager" hidden>
+    <span class="shown" id="shown"></span>
+    <button class="ghost" id="more" type="button">Carregar mais</button>
+  </div>
 </main>
 
 <script src="/links/app.js"></script>
