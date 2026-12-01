@@ -203,7 +203,9 @@
         return response.json().then(function (data) { return { ok: response.ok, data: data }; });
       })
       .then(function (res) {
-        showLink(res.ok && res.data && res.data.url ? res.data.url : url);
+        // Keep the link on the host the buyer is looking at: the Worker behind
+        // the Vercel proxy only knows its own origin.
+        showLink(url);
         if (!res.ok) showNote(unsaved);
       })
       .catch(function () {
