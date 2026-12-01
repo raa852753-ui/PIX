@@ -237,5 +237,7 @@
     copyText($('linkValue').value, $('copy'), 'Copy payment link');
   });
 
-  setMode('mp');
+  // "My own Pix key" is reachable as /?mode=key (the old /offline page points here).
+  var requestedMode = new URLSearchParams(window.location.search).get('mode');
+  setMode(requestedMode === 'key' ? 'key' : 'mp');
 })();
