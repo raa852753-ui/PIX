@@ -20,6 +20,7 @@
     --red: #ff7b72;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0; padding: 36px 18px 60px;
@@ -62,6 +63,15 @@
   input::placeholder { color: #56657a; }
   input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,142,255,.18); }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modes { display: flex; gap: 8px; margin-bottom: 18px; }
+  .mode {
+    flex: 1; padding: 9px 12px; font-size: 13px; font-weight: 600;
+    background: #1d2634; color: var(--muted); border: 1px solid var(--line);
+  }
+  .mode[aria-selected="true"] {
+    color: #fff; border-color: transparent;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  }
   button {
     font: inherit; cursor: pointer; border: 0; border-radius: 10px;
     color: #fff; background: linear-gradient(180deg, var(--accent), var(--accent-2));
@@ -98,12 +108,16 @@
   <header>
     <div class="badge"><i></i> Confirmed by Pix webhook</div>
     <h1>Pix Payment Links</h1>
-    <p>Create a payment link for your customer. As soon as the Pix is paid, the link closes itself and shows the payment as confirmed.</p>
+    <p>Charge through Mercado Pago — the link closes itself as soon as the Pix is paid — or use your own Pix key (random key, email, CPF/CNPJ or phone) for a link that carries the code itself.</p>
   </header>
 
   <div class="grid">
     <section class="card">
       <h2>Payment details</h2>
+      <div class="modes" role="tablist" aria-label="Payment source">
+        <button id="mode-mp" class="mode" type="button" role="tab" aria-selected="true">Mercado Pago</button>
+        <button id="mode-key" class="mode" type="button" role="tab" aria-selected="false">My own Pix key</button>
+      </div>
       <form id="form" autocomplete="off">
         <label><span>Amount in BRL</span>
           <input id="amount" name="amount" type="number" step="0.01" min="0.01" value="20.67" placeholder="20.67" required></label>
@@ -118,8 +132,27 @@
               <option value="1440">24 hours</option>
               <option value="4320">3 days</option>
             </select></label>
-          <label><span>Buyer email — required by Mercado Pago</span>
+          <label id="emailField"><span>Buyer email — required by Mercado Pago</span>
             <input id="email" name="email" type="email" placeholder="cliente@exemplo.com"></label>
+        </div>
+        <div id="keyFields" hidden>
+          <div class="row">
+            <label><span>Pix key type</span>
+              <select id="keyType" name="keyType">
+                <option value="random" selected>Random key</option>
+                <option value="email">Email</option>
+                <option value="cpf">CPF / CNPJ</option>
+                <option value="phone">Phone</option>
+              </select></label>
+            <label><span>Pix key</span>
+              <input id="key" name="key" placeholder="Cole a chave aleatória" required></label>
+          </div>
+          <div class="row">
+            <label><span>Receiver name — the code keeps 25 characters</span>
+              <input id="rname" name="rname" value="Jonnas Fonini" placeholder="Jonnas Fonini" required></label>
+            <label><span>City (max 15)</span>
+              <input id="city" name="city" value="Marau" placeholder="Marau" maxlength="15" required></label>
+          </div>
         </div>
         <button id="submit" class="submit" type="submit">Generate Pix link</button>
       </form>
@@ -146,6 +179,7 @@
   </footer>
 </div>
 
+<script src="/pix.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
