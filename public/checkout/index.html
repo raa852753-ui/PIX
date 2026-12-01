@@ -5,116 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pagamento Pix</title>
 <meta name="description" content="Pague com Pix escaneando o QR Code ou copiando o código.">
-<meta name="theme-color" content="#f4f6f9">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f172a'/%3E%3Cpath d='M28 28h16v16H28zM56 28h16v16H56zM28 56h16v16H28zM56 56h16v16H56z' fill='%2322c55e'/%3E%3C/svg%3E">
 <style>
-  :root {
-    --bg: #f4f6f9;
-    --card: #ffffff;
-    --text: #0f172a;
-    --muted: #6b7789;
-    --line: #e6ebf2;
-    --green: #16a34a;
-    --green-dark: #12813c;
-  }
+  :root { --lightningcss-light: initial; --lightningcss-dark: ; color-scheme: light; }
+  html, body { height: 100%; }
+  body { color: #1a1f2b; background: #fff; margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { min-height: 100%; }
-  body {
-    margin: 0; padding: 32px 16px;
-    display: grid; place-items: center;
-    background:
-      radial-gradient(720px 420px at 50% -10%, #e7f7ee 0%, rgba(244,246,249,0) 70%),
-      var(--bg);
-    color: var(--text);
-    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .card {
-    width: 100%; max-width: 420px; padding: 28px 26px 26px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 24px;
-    box-shadow: 0 24px 60px rgba(15,23,42,.1);
-    text-align: center;
-  }
-  .label {
-    margin: 0; font-size: 11.5px; font-weight: 600;
-    letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted);
-  }
-  .amount {
-    margin: 6px 0 0; font-size: clamp(34px, 10vw, 44px); line-height: 1.1;
-    letter-spacing: -1.2px; font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-  .expires {
-    margin: 10px 0 0; font-size: 12.5px; color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .paid {
-    margin: 26px 0 0; padding: 22px 18px; border-radius: 20px;
-    background: #f0fdf4; border: 1px solid #bbf7d0;
-  }
-  .paid .check {
-    display: grid; place-items: center; width: 46px; height: 46px; margin: 0 auto 12px;
-    border-radius: 50%; background: var(--green); color: #fff; font-size: 22px; font-weight: 700;
-  }
-  .paid p { margin: 0; font-weight: 600; color: var(--green-dark); }
-  .paid .when { margin-top: 5px; font-weight: 400; font-size: 12.5px; color: var(--muted); }
-  .qr {
-    display: grid; place-items: center;
-    margin: 26px auto 24px; padding: 14px;
-    width: min(100%, 264px); aspect-ratio: 1 / 1;
-    border: 1px solid var(--line); border-radius: 20px; background: #fff;
-  }
-  .qr svg { width: 100%; height: 100%; display: block; }
-  button {
-    display: block; width: 100%; padding: 15px 18px;
-    font: inherit; font-weight: 600; font-size: 15px; color: #fff; cursor: pointer;
-    border: 0; border-radius: 14px;
-    background: linear-gradient(180deg, #22c55e, var(--green-dark));
-    box-shadow: 0 10px 24px rgba(22,163,74,.26);
-    transition: filter .15s, transform .06s;
-  }
-  button:hover { filter: brightness(1.06); }
-  button:active { transform: translateY(1px); }
-  button:focus-visible { outline: 3px solid rgba(22,163,74,.35); outline-offset: 2px; }
-  .steps {
-    margin: 18px 0 0; padding: 0 0 0 18px; text-align: left;
-    font-size: 12.5px; line-height: 1.75; color: var(--muted);
-  }
-  .steps strong { color: var(--text); font-weight: 600; }
-  .error {
-    margin: 22px 0 0; padding: 14px 16px; border-radius: 14px;
-    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 13.5px;
-  }
+  .brl-checkout { --brl-border: #dce6f0; --brl-gold: #edb259; color: #151515; width: 100%; max-width: 420px; margin: 0 auto; padding: 22px 16px 28px; font-family: Arial, Helvetica, sans-serif; }
+  .brl-header { justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 22px; display: flex; }
+  .brl-brand { color: #333; align-items: center; gap: 7px; font-size: 18px; line-height: 1.4; display: inline-flex; }
+  .brl-mark { flex-shrink: 0; width: 22px; height: 22px; display: block; overflow: hidden; }
+  .brl-mark img { width: auto; max-width: none; height: 100%; display: block; }
+  .brl-summary, .brl-payment { border: 1px solid var(--brl-border); border-radius: 10px; }
+  .brl-summary { padding: 14px 12px; }
+  .brl-summary-top { border-bottom: 1px solid #edf0f4; justify-content: space-between; align-items: center; gap: 12px; padding: 0 3px 16px; display: flex; }
+  .brl-countdown { color: #ed160a; font-variant-numeric: tabular-nums; flex-shrink: 0; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; display: inline-flex; }
+  .brl-countdown img { opacity: .3; width: 16px; height: 16px; }
+  .brl-order { color: #939393; overflow-wrap: anywhere; text-align: end; min-width: 0; font-size: 12px; line-height: 1.35; }
+  .brl-amount-row { justify-content: space-between; align-items: baseline; gap: 12px; padding: 16px 3px 0; font-size: 14px; display: flex; }
+  .brl-amount { color: #000; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 30px; font-weight: 700; line-height: 1.15; }
+  .brl-payment { margin-top: 10px; padding: 16px 15px 18px; }
+  .brl-qr-payment { flex-direction: column; align-items: center; display: flex; }
+  .brl-copy { background: var(--brl-gold); color: #fff; cursor: pointer; border: 0; border-radius: 11px; justify-content: center; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 13px 36px; font-size: 17px; font-weight: 600; line-height: 1.25; display: flex; position: relative; }
+  .brl-copy:hover { background: #e7a847; }
+  .brl-copy:active { background: #db9b37; }
+  .brl-copy:focus-visible, .brl-payment button:focus-visible { outline-offset: 3px; outline: 3px solid #105873; }
+  .brl-copy img { filter: invert(); width: 21px; height: 21px; position: absolute; inset-inline-end: 15px; }
+  .brl-qr-image { aspect-ratio: 1; object-fit: contain; width: min(100%, 280px); height: auto; image-rendering: pixelated; margin: 9px auto 0; display: block; }
+  .brl-qr-image svg { width: 100%; height: auto; display: block; }
+  .brl-copy-feedback { color: #52606c; text-align: center; margin-top: 8px; font-size: 12px; }
+  .brl-instructions { width: 100%; font-size: 14px; font-weight: 600; line-height: 1.3; }
+  .brl-instructions h2 { color: #105873; margin: 4px 0 11px; font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .brl-instructions ol { margin: 0 0 14px; padding-inline-start: 1.4em; list-style: decimal; }
+  .brl-instructions li + li { margin-top: 3px; }
+  .brl-pix-logo { width: 176px; max-width: 65%; height: auto; margin: 18px auto 0; display: block; }
+  .brl-payment > p { text-align: center; }
+  .paid-box { margin: 26px 0 0; padding: 22px 18px; border-radius: 20px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+  .paid-box .check { display: grid; place-items: center; width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 22px; font-weight: 700; }
+  .paid-box p { margin: 0; font-weight: 600; color: #12813c; }
+  .paid-box .when { margin-top: 5px; font-weight: 400; font-size: 12.5px; color: #6b7789; }
+  .error-box { margin: 22px 0 0; padding: 14px 16px; border-radius: 14px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 13.5px; }
   @media (max-width: 380px) {
-    .card { padding: 22px 18px 20px; border-radius: 20px; }
-    .qr { margin: 20px auto 18px; }
+    .brl-checkout { padding: 16px 13px 24px; }
+    .brl-brand { font-size: 16px; }
+    .brl-mark { width: 19px; height: 19px; }
+    .brl-summary { padding: 12px 10px; }
+    .brl-summary-top { gap: 8px; padding-bottom: 14px; }
+    .brl-countdown { font-size: 13px; }
+    .brl-order { font-size: 11px; }
+    .brl-amount-row { padding-top: 14px; font-size: 13px; }
+    .brl-amount { font-size: 26px; }
+    .brl-payment { padding: 13px 12px 16px; }
+    .brl-copy { min-height: 48px; font-size: 16px; }
+    .brl-qr-image { width: min(100%, 254px); }
+    .brl-instructions { font-size: 13px; line-height: 1.25; }
+    .brl-instructions h2 { font-size: 15px; }
+    .brl-pix-logo { width: 160px; }
   }
 </style>
 </head>
 <body>
-<main class="card">
-  <p class="label">Valor</p>
-  <p class="amount" id="amount">R$ 0,00</p>
-  <p class="expires" id="expires" hidden></p>
+<main class="brl-checkout">
+  <header class="brl-header">
+    <span class="brl-brand">
+      <span class="brl-mark" aria-hidden="true"><img src="/pix-logo.png" alt=""></span>
+      PixPay
+    </span>
+  </header>
 
-  <div id="error" class="error" hidden></div>
+  <section class="brl-summary" aria-label="Pedido">
+    <div class="brl-summary-top">
+      <span class="brl-countdown" id="countdown" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        <span id="expires" dir="ltr"></span>
+      </span>
+      <span class="brl-order" id="orderNo" dir="ltr" hidden></span>
+    </div>
+    <div class="brl-amount-row">
+      <span id="amountLabel">Valor a pagar</span>
+      <strong class="brl-amount" id="amount" dir="ltr">R$ 0,00</strong>
+    </div>
+  </section>
 
-  <div id="paid" class="paid" hidden>
-    <div class="check">✓</div>
-    <p id="paidText">Pagamento confirmado</p>
-    <p class="when" id="paidWhen" hidden></p>
-  </div>
+  <section class="brl-payment">
+    <div id="paid" class="paid-box" hidden>
+      <div class="check">✓</div>
+      <p>Pagamento confirmado</p>
+      <p class="when" id="paidWhen" hidden></p>
+    </div>
 
-  <div class="qr" id="qr" hidden></div>
+    <div id="error" class="error-box" hidden></div>
 
-  <button id="copy" type="button" hidden>Copiar código Pix</button>
+    <button id="copy" type="button" class="brl-copy" hidden>
+      Copiar código Pix
+      <img src="data:image/svg+xml,%3csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='24'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='currentColor'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%20%3e%3crect%20width='14'%20height='14'%20x='8'%20y='8'%20rx='2'%20ry='2'%20/%3e%3cpath%20d='M4%2016c-1.1%200-2-.9-2-2V4c0-1.1.9-2%202-2h10c1.1%200%202%20.9%202%202'%20/%3e%3c/svg%3e" alt="" width="30" height="30">
+    </button>
+    <p id="copyFeedback" class="brl-copy-feedback" role="status" hidden></p>
+    <div id="qr" class="brl-qr-image" hidden></div>
+    <ol class="brl-instructions" id="steps" hidden>
+      <li>Abra o app do seu banco e escaneie o QR code.</li>
+      <li>Ou toque em copiar e use Pix Copia e Cola.</li>
+      <li>Confira o valor e conclua o pagamento.</li>
+    </ol>
 
-  <ol class="steps" id="steps" hidden>
-    <li>Abra o app do seu banco e escolha pagar com Pix.</li>
-    <li>Toque em <strong>Pix Copia e Cola</strong> e cole o código copiado.</li>
-    <li>Confira o valor e conclua o pagamento.</li>
-  </ol>
+    <ol class="brl-instructions" id="instructions" hidden>
+      <h2>Instruções de pagamento</h2>
+      <li>Abra o app do seu banco e escaneie o QR code.</li>
+      <li>Ou toque em copiar e use Pix Copia e Cola.</li>
+      <h2>Atenção</h2>
+      <li>Cada QR code só pode ser pago uma vez.</li>
+      <li>Confira o valor antes de pagar.</li>
+    </ol>
+
+    <img class="brl-pix-logo" src="/pix-logo.png" alt="Pix — Banco Central do Brasil" width="300" height="106">
+  </section>
 </main>
 
 <script src="/vendor/qrcode.js"></script>

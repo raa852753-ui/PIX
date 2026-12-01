@@ -68,6 +68,7 @@
       stopTimers();
       hideCode();
       $('expires').hidden = true;
+      $('countdown').hidden = true;
       $('paid').hidden = true;
       $('error').textContent = message;
       $('error').hidden = false;
@@ -77,6 +78,7 @@
       stopTimers();
       hideCode();
       $('expires').hidden = true;
+      $('countdown').hidden = true;
       $('error').hidden = true;
       $('paid').hidden = false;
       if (paidAt) {
@@ -91,6 +93,7 @@
       stopTimers();
       hideCode();
       $('expires').hidden = true;
+      $('countdown').hidden = true;
       $('paid').hidden = true;
       $('error').textContent = 'Este link expirou.';
       $('error').hidden = false;
@@ -115,6 +118,7 @@
         if (left <= 0) { showExpired(); return; }
         label.textContent = 'Expira em ' + clock(left);
         label.hidden = false;
+        $('countdown').hidden = false;
       };
       tick();
       if (expiresAt > Date.now()) countdown = setInterval(tick, 1000);
@@ -158,6 +162,8 @@
             return;
           }
           $('amount').textContent = money.format(res.data.amount);
+          var order = $('orderNo');
+          if (order) { order.textContent = res.data.id || id; order.hidden = false; }
           if (document.title.indexOf('Pago') === -1) document.title = 'Pix · ' + money.format(res.data.amount);
           render(res.data);
           if (res.data.status === 'pending') schedulePoll();
@@ -280,6 +286,7 @@
     function expire() {
       stopCountdown();
       $('expires').hidden = true;
+      $('countdown').hidden = true;
       fail('Este link expirou.');
     }
 
@@ -300,6 +307,7 @@
         if (left <= 0) { expire(); return; }
         label.textContent = 'Expira em ' + clock(left);
         label.hidden = false;
+        $('countdown').hidden = false;
       };
       tick();
       if (expiresAt > Date.now()) timer = setInterval(tick, 1000);
