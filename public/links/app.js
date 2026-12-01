@@ -45,6 +45,16 @@
     badge.className = 'badge ' + key;
     badge.textContent = STATUS[key] || link.status || '—';
     statusCell.appendChild(badge);
+
+    // A key link has no PSP behind it, so nothing here can confirm it was paid.
+    if (link.kind === 'key') {
+      var tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'Chave Pix';
+      tag.title = 'Pix code inside the link: sem PSP, o painel não confirma o pagamento.';
+      statusCell.appendChild(tag);
+    }
+
     tr.appendChild(statusCell);
 
     tr.appendChild(cell(formatWhen(link.createdAt), 'date'));
@@ -53,7 +63,7 @@
     var action = document.createElement('td');
     var open = document.createElement('a');
     open.className = 'open';
-    open.href = '/checkout/' + encodeURIComponent(link.id);
+    open.href = link.url || '/checkout/' + encodeURIComponent(link.id);
     open.target = '_blank';
     open.rel = 'noopener';
     open.textContent = 'Abrir';
@@ -94,9 +104,7 @@
 
     var empty = $('empty');
     empty.hidden = state.total !== 0;
-    empty.textContent = state.psp === 'unconfigured'
-      ? 'Nenhum link ainda. O Pix não está configurado no servidor (MP_ACCESS_TOKEN), então nenhum link novo pode ser criado.'
-      : 'Nenhum link encontrado.';
+    empty.textContent = 'Nenhum link encontrado. Gere um link na página inicial.';
 
     updatePager();
   }

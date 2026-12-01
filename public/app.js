@@ -58,6 +58,11 @@
     $('hint').hidden = false;
   }
 
+  function showNote(text) {
+    $('hint').textContent = text;
+    $('hint').hidden = false;
+  }
+
   function showLink(url) {
     $('error').hidden = true;
     $('hint').hidden = true;
@@ -108,7 +113,7 @@
     resetResult();
     $('hint').textContent = mode === 'mp'
       ? 'Fill the form and press Generate Pix link to create a payment request on Mercado Pago.'
-      : 'Fill the receiver details and press Generate Pix link: the Pix code travels inside the link.';
+      : 'Fill the receiver details and press Generate Pix link: the Pix code travels inside the link, and the link is saved to your dashboard.';
     if (mode === 'key') syncKeyType();
   }
 
@@ -183,9 +188,32 @@
     }
 
     // A fresh random id per generation keeps every link unique.
-    showLink(window.location.origin + '/checkout/' + PixCode.encodeToken(opts));
-    button.disabled = false;
-    button.textContent = 'Generate Pix link';
+    var token = PixCode.encodeToken(opts);
+    var url = window.location.origin + '/checkout/' + token;
+    var unsaved = 'The link works, but it could not be saved to the dashboard.';
+
+    // The payment page reads everything from the token, so a recording failure
+    // must never lose the link itself.
+    fetch('/api/key-links', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: token })
+    })
+      .then(function (response) {
+        return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+      })
+      .then(function (res) {
+        showLink(res.ok && res.data && res.data.url ? res.data.url : url);
+        if (!res.ok) showNote(unsaved);
+      })
+      .catch(function () {
+        showLink(url);
+        showNote(unsaved);
+      })
+      .finally(function () {
+        button.disabled = false;
+        button.textContent = 'Generate Pix link';
+      });
   }
 
   // ------------------------------------------------------------------ submit

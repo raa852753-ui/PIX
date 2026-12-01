@@ -14,6 +14,12 @@ const CHECKOUT_PATH = /^\/checkout\/([^/.]{1,800})\/?$/;
 
 // Mercado Pago accepts date_of_expiration between 30 minutes and 30 days.
 const ALLOWED_MINUTES = [30, 60, 360, 1440, 4320];
+// Key links without an expiry are stored with this far-future date so the
+// dashboard never counts them as expired.
+const NEVER_EXPIRES_AT = 253402300799000;
+// A key link carries its own expiry; anything far beyond the generator's
+// three-day maximum is a forged token.
+const MAX_KEY_LINK_LIFETIME_MS = 40 * 24 * 3600 * 1000;
 const DEFAULT_MINUTES = 30;
 const MAX_AMOUNT = 100000;
 const SYNC_INTERVAL_MS = 4000;
@@ -121,12 +127,22 @@ async function ensureSchema(env) {
         'qr_code TEXT, ' +
         'qr_code_base64 TEXT, ' +
         'ticket_url TEXT, ' +
+        'checkout_token TEXT, ' +
         'last_synced_at INTEGER NOT NULL DEFAULT 0)'
     ),
     env.DB.prepare(
       'CREATE INDEX IF NOT EXISTS idx_payment_links_provider ON payment_links (provider_payment_id)'
     )
   ]);
+
+  // Own-Pix-key links keep their checkout token so the dashboard can reopen
+  // them; older databases get the column added here.
+  const columns = await env.DB.prepare('PRAGMA table_info(payment_links)').all();
+  const hasToken = (columns.results || []).some((column) => column.name === 'checkout_token');
+  if (!hasToken) {
+    await env.DB.prepare('ALTER TABLE payment_links ADD COLUMN checkout_token TEXT').run();
+  }
+
   schemaReady = true;
 }
 
@@ -145,6 +161,10 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/links' && request.method === 'GET') {
     return listLinks(request, env, url);
+  }
+
+  if (path === '/api/key-links' && request.method === 'POST') {
+    return createKeyLink(request, env, url);
   }
 
   if (path === '/api/dashboard/session' && request.method === 'POST') {
@@ -269,6 +289,92 @@ async function createLink(request, env, url) {
   );
 }
 
+// Own-Pix-key links are built in the browser and carry the BR Code inside the
+// URL, so there is no PSP to talk to. Recording them here puts them in the
+// same dashboard as the Mercado Pago links, without a PSP round-trip.
+async function createKeyLink(request, env, url) {
+  if (!sameOrigin(request)) return json({ error: 'forbidden_origin' }, 403);
+
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > 4096) return json({ error: 'payload_too_large' }, 413);
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (err) {
+    return json({ error: 'invalid_json' }, 400);
+  }
+
+  const token = String((body && body.token) || '');
+  if (!token || token.length > 800 || !/^[A-Za-z0-9_-]+$/.test(token)) {
+    return json({ error: 'invalid_token' }, 400);
+  }
+
+  const data = decodeToken(token);
+  if (!data || !data.key || !data.name || !data.city) {
+    return json({ error: 'invalid_token' }, 400);
+  }
+
+  const amountCents = Math.round(data.amount * 100);
+  if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents > MAX_AMOUNT * 100) {
+    return json({ error: 'invalid_amount' }, 400);
+  }
+
+  const now = Date.now();
+  if (data.expires > now + MAX_KEY_LINK_LIFETIME_MS) {
+    return json({ error: 'invalid_token' }, 400);
+  }
+
+  await ensureSchema(env);
+
+  const id = 'pl_' + randomHex(12);
+  const expiresAt = data.expires > 0 ? data.expires : NEVER_EXPIRES_AT;
+  const description = data.description.trim().slice(0, 90) || 'Pagamento Pix';
+
+  await env.DB.prepare(
+    'INSERT INTO payment_links (id, amount_cents, description, payer_email, status, created_at, expires_at, provider, checkout_token) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, amountCents, description, '', 'pending', now, expiresAt, 'pixkey', token).run();
+
+  return json(
+    {
+      id,
+      url: appOrigin(env, url) + '/checkout/' + token,
+      amount: amountCents / 100,
+      expiresAt,
+      status: 'pending',
+      kind: 'key'
+    },
+    201
+  );
+}
+
+// Same shape as PixCode.encodeToken in public/pix.js: URL-safe base64 of the
+// charge details. Decoded here only to validate and store the link.
+function decodeToken(token) {
+  try {
+    const base = token.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base + '='.repeat((4 - (base.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+    const raw = JSON.parse(new TextDecoder().decode(bytes));
+    if (!raw || typeof raw !== 'object') return null;
+
+    const amount = Number(raw.a);
+    const expires = Number(raw.e);
+    return {
+      key: String(raw.k || ''),
+      name: String(raw.n || ''),
+      city: String(raw.c || ''),
+      amount: Number.isFinite(amount) ? amount : 0,
+      description: String(raw.d || ''),
+      expires: Number.isFinite(expires) && expires > 0 ? expires : 0
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- dashboard gate
 
 function dashToken(env) {
@@ -389,7 +495,7 @@ async function listLinks(request, env, url) {
   ).bind(now, now, ...searchBinds).first();
 
   const { results } = await env.DB.prepare(
-    'SELECT id, amount_cents, description, status, created_at, expires_at, paid_at ' +
+    'SELECT id, amount_cents, description, status, created_at, expires_at, paid_at, provider, checkout_token ' +
       'FROM payment_links' + filterSql +
       ' ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?'
   ).bind(...binds, limit, offset).all();
@@ -416,7 +522,10 @@ async function listLinks(request, env, url) {
       createdAt: row.created_at,
       expiresAt: row.expires_at,
       paidAt: row.paid_at || null,
-      description: row.description || ''
+      description: row.description || '',
+      // Key links carry the Pix code in their checkout URL, not in an id.
+      kind: row.provider === 'pixkey' ? 'key' : 'psp',
+      url: row.checkout_token ? '/checkout/' + row.checkout_token : '/checkout/' + row.id
     }))
   });
 }
