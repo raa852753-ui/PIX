@@ -53,8 +53,17 @@
     return base;
   }
 
+  // Server-side Pix (Mercado Pago) is temporarily disabled. Only the offline
+  // generator and the mock PSP flow remain available for now.
+  var SERVER_SIDE_DISABLED = true;
+
   $('form').addEventListener('submit', function (event) {
     event.preventDefault();
+
+    if (SERVER_SIDE_DISABLED) {
+      showError('Server-side Pix links are temporarily disabled. Use the offline generator instead.');
+      return;
+    }
 
     var amount = parseFloat($('amount').value);
     if (isNaN(amount) || amount <= 0) { showError('Enter an amount greater than zero.'); return; }
@@ -103,7 +112,9 @@
   fetch('/api/health')
     .then(function (response) { return response.json(); })
     .then(function (health) {
-      if (health && health.psp === 'unconfigured') {
+      if (SERVER_SIDE_DISABLED) {
+        $('hint').innerHTML = 'Server-side Pix links are temporarily disabled. Use the <a href="/offline/">offline generator</a> instead.';
+      } else if (health && health.psp === 'unconfigured') {
         $('hint').innerHTML = 'Server-side Pix is not configured yet: add the Mercado Pago secrets on the server. The <a href="/offline/">offline generator</a> still works without them.';
       }
     })
